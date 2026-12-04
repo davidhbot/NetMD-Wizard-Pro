@@ -86,6 +86,46 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->treeView, &CMDTreeView::delGroup, this, &MainWindow::delMDGroup);
     connect(ui->treeView, &CMDTreeView::eraseDisc, this, &MainWindow::eraseDisc);
     connect(ui->treeView, &CMDTreeView::delTrack, this, &MainWindow::delTrack);
+    connect(ui->treeView, &CMDTreeView::playTrack, this, &MainWindow::playMDTrack);
+
+    // MD player
+    mpPlayTimer = new QTimer(this);
+    mpPlayTimer->setInterval(700);
+    connect(mpPlayTimer, &QTimer::timeout, this, &MainWindow::pollPlayPos);
+    connect(ui->pushPlayPause, &QToolButton::clicked, this, [this]() {
+        if (!mPlayerActive)
+        {
+            // nothing started yet: play selected track (or the first one)
+            int trk = ui->treeView->currentIndex().sibling(ui->treeView->currentIndex().row(), 0)
+                                    .data(CMDTreeModel::TrackNoRole).toInt();
+            playMDTrack((trk < 0) ? 0 : trk);
+            return;
+        }
+        if ((mPlaying ? mpNetMD->playerPause() : mpNetMD->playerPlay()) >= 0)
+        {
+            mPlaying = !mPlaying;
+        }
+        updatePlayerUi();
+    });
+    connect(ui->pushStopPlay, &QToolButton::clicked, this, [this]() { stopPlayer(true); });
+    connect(ui->sliderPlayPos, &QSlider::sliderReleased, this, [this]() {
+        if (mPlayerActive && (mPlayTrack >= 0))
+        {
+            mpNetMD->playerGotoTime(mPlayTrack, ui->sliderPlayPos->value());
+            if (mPlaying)
+            {
+                mpNetMD->playerPlay();
+            }
+        }
+    });
+    connect(ui->sliderPlayPos, &QSlider::valueChanged, this, [this](int v) {
+        if (ui->sliderPlayPos->isSliderDown())
+        {
+            ui->labPlayTime->setText(QString("%1:%2 / %3:%4").arg(v / 60).arg(v % 60, 2, 10, QChar('0'))
+                                     .arg(ui->sliderPlayPos->maximum() / 60)
+                                     .arg(ui->sliderPlayPos->maximum() % 60, 2, 10, QChar('0')));
+        }
+    });
     connect(ui->tableViewCD, &CCDTableView::filesDropped, this, &MainWindow::catchDropped);
     connect(ui->tableViewCD, &CCDTableView::audioLength, this, &MainWindow::audioLength);
 
@@ -105,6 +145,100 @@ MainWindow::MainWindow(QWidget *parent)
 
     fillMDDeviceList();
     ui->cbxMDDevice->installEventFilter(this);
+}
+
+//--------------------------------------------------------------------------
+// MD player: the recorder plays the track itself (sound from the recorder)
+//--------------------------------------------------------------------------
+int MainWindow::mdTrackSecs(int track) const
+{
+    if (mpMDmodel == nullptr) return 0;
+    QModelIndexList l = mpMDmodel->match(mpMDmodel->index(0, 0), CMDTreeModel::TrackNoRole, track, 1,
+                                         Qt::MatchExactly | Qt::MatchRecursive);
+    return l.isEmpty() ? 0 : l.first().data(CMDTreeModel::TrackSecsRole).toInt();
+}
+
+QString MainWindow::mdTrackTitle(int track) const
+{
+    if (mpMDmodel == nullptr) return QString();
+    QModelIndexList l = mpMDmodel->match(mpMDmodel->index(0, 0), CMDTreeModel::TrackNoRole, track, 1,
+                                         Qt::MatchExactly | Qt::MatchRecursive);
+    return l.isEmpty() ? QString() : l.first().data(Qt::DisplayRole).toString();
+}
+
+void MainWindow::playMDTrack(int track)
+{
+    if (mpNetMD->busy() || !mpNetMD->deviceConnected())
+    {
+        return;
+    }
+    if ((mpNetMD->playerGotoTrack(track) < 0) || (mpNetMD->playerPlay() < 0))
+    {
+        ui->statusbar->showMessage(tr("The recorder didn't accept the play command."), 5000);
+        return;
+    }
+    mPlayerActive = true;
+    mPlaying      = true;
+    mPlayTrack    = track;
+    mPlayErrors   = 0;
+    ui->sliderPlayPos->setRange(0, qMax(1, mdTrackSecs(track)));
+    ui->sliderPlayPos->setValue(0);
+    mpPlayTimer->start();
+    updatePlayerUi();
+}
+
+void MainWindow::pollPlayPos()
+{
+    int trk = 0, secs = 0;
+    if (mpNetMD->playerPosition(trk, secs) < 0)
+    {
+        if (++mPlayErrors > 5)
+        {
+            mpPlayTimer->stop();
+        }
+        return;
+    }
+    mPlayErrors = 0;
+    if (trk != mPlayTrack)
+    {
+        // device went on to another track
+        mPlayTrack = trk;
+        ui->sliderPlayPos->setRange(0, qMax(1, mdTrackSecs(trk)));
+    }
+    if (!ui->sliderPlayPos->isSliderDown())
+    {
+        ui->sliderPlayPos->setValue(secs);
+        int len = ui->sliderPlayPos->maximum();
+        ui->labPlayTime->setText(QString("%1:%2 / %3:%4").arg(secs / 60).arg(secs % 60, 2, 10, QChar('0'))
+                                 .arg(len / 60).arg(len % 60, 2, 10, QChar('0')));
+    }
+    updatePlayerUi();
+}
+
+void MainWindow::stopPlayer(bool sendStop)
+{
+    if (sendStop && mPlayerActive)
+    {
+        mpNetMD->playerStop();
+    }
+    mpPlayTimer->stop();
+    mPlayerActive = false;
+    mPlaying      = false;
+    mPlayTrack    = -1;
+    ui->sliderPlayPos->setValue(0);
+    ui->labPlayTime->setText("0:00 / 0:00");
+    updatePlayerUi();
+}
+
+void MainWindow::updatePlayerUi()
+{
+    const bool ok = mpNetMD->deviceConnected() && !mpNetMD->busy() && (mpMDmodel != nullptr)
+                    && (mdTrackSecs(0) > 0);
+    ui->pushPlayPause->setEnabled(ok);
+    ui->pushStopPlay->setEnabled(ok && mPlayerActive);
+    ui->sliderPlayPos->setEnabled(ok && mPlayerActive);
+    ui->pushPlayPause->setIcon(QIcon(mPlaying ? ":/buttons/pause" : ":/buttons/play"));
+    ui->labPlayTrack->setText(mPlayerActive ? mdTrackTitle(mPlayTrack) : QString("-"));
 }
 
 //--------------------------------------------------------------------------
@@ -821,6 +955,7 @@ void MainWindow::on_pushDisconnectMD_clicked()
         return;
     }
 
+    stopPlayer(true);
     mpNetMD->disconnectDevice();
 
     // clear MD view
@@ -1292,6 +1427,22 @@ void MainWindow::setMDTitle(const QString &title)
 
 void MainWindow::enableDialogItems(bool ena)
 {
+    if (mpPlayTimer != nullptr)
+    {
+        if (!ena)
+        {
+            // a job takes over the device: stop playback first
+            stopPlayer(true);
+            ui->pushPlayPause->setEnabled(false);
+            ui->pushStopPlay->setEnabled(false);
+            ui->sliderPlayPos->setEnabled(false);
+        }
+        else
+        {
+            updatePlayerUi();
+        }
+    }
+
     if (!ena)
     {
         // reset progress bars and lables

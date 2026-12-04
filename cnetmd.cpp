@@ -246,6 +246,50 @@ bool CNetMD::deviceConnected() const
 }
 
 //--------------------------------------------------------------------------
+// playback on the device; refused while a job runs
+//--------------------------------------------------------------------------
+int CNetMD::playerPlay()
+{
+    return (busy() || !deviceConnected()) ? -1 : mpApi->play();
+}
+
+int CNetMD::playerPause()
+{
+    return (busy() || !deviceConnected()) ? -1 : mpApi->pause();
+}
+
+int CNetMD::playerStop()
+{
+    return (busy() || !deviceConnected()) ? -1 : mpApi->stop();
+}
+
+int CNetMD::playerGotoTrack(int track)
+{
+    return (busy() || !deviceConnected()) ? -1 : mpApi->gotoTrack(static_cast<uint16_t>(track));
+}
+
+int CNetMD::playerGotoTime(int track, int secs)
+{
+    if (busy() || !deviceConnected()) return -1;
+    return mpApi->gotoTime(static_cast<uint16_t>(track), static_cast<uint8_t>(secs / 3600),
+                           static_cast<uint8_t>((secs % 3600) / 60), static_cast<uint8_t>(secs % 60), 0);
+}
+
+int CNetMD::playerPosition(int& track, int& secs)
+{
+    if (busy() || !deviceConnected()) return -1;
+    uint16_t t = 0;
+    uint8_t h = 0, m = 0, s = 0, f = 0;
+    int ret = mpApi->getPosition(t, h, m, s, f);
+    if (ret == 0)
+    {
+        track = t;
+        secs  = h * 3600 + m * 60 + s;
+    }
+    return ret;
+}
+
+//--------------------------------------------------------------------------
 //! @brief      get MD disc info
 //!
 //! @return 0

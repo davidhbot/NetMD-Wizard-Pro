@@ -29,6 +29,10 @@ class CMDTreeModel : public QAbstractItemModel
     Q_OBJECT
 public:
     /// iten role
+    /// custom data roles
+    static constexpr int TrackNoRole   = Qt::UserRole + 1;  ///< 0-based track number (-1 if no track)
+    static constexpr int TrackSecsRole = Qt::UserRole + 2;  ///< track length in seconds
+
     enum class ItemRole : uint8_t
     {
         ROOT,       ///< root item

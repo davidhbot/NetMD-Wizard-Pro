@@ -167,6 +167,55 @@ public:
     int ejectDisc();
 
     //--------------------------------------------------------------------------
+    //! @brief      start playback on the device (audio comes out of the device)
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int play();
+
+    //--------------------------------------------------------------------------
+    //! @brief      pause playback on the device
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int pause();
+
+    //--------------------------------------------------------------------------
+    //! @brief      go to the beginning of a track
+    //!
+    //! @param[in]  track  track number (0-based)
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int gotoTrack(uint16_t track);
+
+    //--------------------------------------------------------------------------
+    //! @brief      go to a time position inside a track
+    //!
+    //! @param[in]  track   track number (0-based)
+    //! @param[in]  hour    hours
+    //! @param[in]  minute  minutes
+    //! @param[in]  second  seconds
+    //! @param[in]  frame   frame
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int gotoTime(uint16_t track, uint8_t hour, uint8_t minute, uint8_t second, uint8_t frame = 0);
+
+    //--------------------------------------------------------------------------
+    //! @brief      get current playback position
+    //!
+    //! @param[out] track   track number (0-based)
+    //! @param[out] hour    hours
+    //! @param[out] minute  minutes
+    //! @param[out] second  seconds
+    //! @param[out] frame   frame
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int getPosition(uint16_t& track, uint8_t& hour, uint8_t& minute, uint8_t& second, uint8_t& frame);
+
+    //--------------------------------------------------------------------------
     //! @brief      Sets the log level.
     //!
     //! @param[in]  severity  The severity

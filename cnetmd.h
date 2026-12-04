@@ -211,6 +211,14 @@ public:
     bool deviceConnected() const;
     bool canEject() const { return mCanEject; }
 
+    // --- playback on the device (synchronous, only while no job is running)
+    int playerPlay();
+    int playerPause();
+    int playerStop();
+    int playerGotoTrack(int track);
+    int playerGotoTime(int track, int secs);
+    int playerPosition(int& track, int& secs);
+
 private slots:
     //--------------------------------------------------------------------------
     //! @brief      the thread ended

@@ -228,6 +228,73 @@ int CNetMdApi::ejectDisc()
     return (ret < 0) ? ret : NETMDERR_NO_ERROR;
 }
 
+namespace
+{
+    uint8_t toBcd(uint8_t v)   { return static_cast<uint8_t>(((v / 10) << 4) | (v % 10)); }
+    uint8_t fromBcd(uint8_t v) { return static_cast<uint8_t>((v >> 4) * 10 + (v & 0x0f)); }
+}
+
+// play / pause: 18 c3 ff <action> 00 00 00
+int CNetMdApi::play()
+{
+    mFLOW(INFO);
+    unsigned char req[] = {0x00, 0x18, 0xc3, 0xff, 0x75, 0x00, 0x00, 0x00};
+    int ret = mpNetMd->exchange(req, sizeof(req));
+    return (ret < 0) ? ret : NETMDERR_NO_ERROR;
+}
+
+int CNetMdApi::pause()
+{
+    mFLOW(INFO);
+    unsigned char req[] = {0x00, 0x18, 0xc3, 0xff, 0x7d, 0x00, 0x00, 0x00};
+    int ret = mpNetMd->exchange(req, sizeof(req));
+    return (ret < 0) ? ret : NETMDERR_NO_ERROR;
+}
+
+int CNetMdApi::gotoTrack(uint16_t track)
+{
+    mFLOW(INFO);
+    unsigned char req[] = {0x00, 0x18, 0x50, 0xff, 0x01, 0x00, 0x00, 0x00, 0x00,
+                           static_cast<unsigned char>(track >> 8), static_cast<unsigned char>(track & 0xff)};
+    int ret = mpNetMd->exchange(req, sizeof(req));
+    return (ret < 0) ? ret : NETMDERR_NO_ERROR;
+}
+
+int CNetMdApi::gotoTime(uint16_t track, uint8_t hour, uint8_t minute, uint8_t second, uint8_t frame)
+{
+    mFLOW(INFO);
+    unsigned char req[] = {0x00, 0x18, 0x50, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00,
+                           static_cast<unsigned char>(track >> 8), static_cast<unsigned char>(track & 0xff),
+                           toBcd(hour), toBcd(minute), toBcd(second), toBcd(frame)};
+    int ret = mpNetMd->exchange(req, sizeof(req));
+    return (ret < 0) ? ret : NETMDERR_NO_ERROR;
+}
+
+int CNetMdApi::getPosition(uint16_t& track, uint8_t& hour, uint8_t& minute, uint8_t& second, uint8_t& frame)
+{
+    mFLOW(DEBUG);
+    unsigned char req[] = {0x00, 0x18, 0x09, 0x80, 0x01, 0x04, 0x30, 0x88, 0x02, 0x00, 0x30,
+                           0x88, 0x05, 0x00, 0x30, 0x00, 0x03, 0x00, 0x30, 0x00, 0x02,
+                           0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00};
+    NetMDResp resp;
+    mpNetMd->changeDscrtState(CNetMdDev::Descriptor::operatingStatusBlock, CNetMdDev::DscrtAction::openread);
+    int ret = mpNetMd->exchange(req, sizeof(req), &resp);
+    mpNetMd->changeDscrtState(CNetMdDev::Descriptor::operatingStatusBlock, CNetMdDev::DscrtAction::close);
+
+    // reply ends with: <track:16> <h> <m> <s> <frame> (BCD)
+    if ((ret >= 6) && (resp != nullptr))
+    {
+        const uint8_t* e = resp.get() + ret;
+        track  = static_cast<uint16_t>((e[-6] << 8) | e[-5]);
+        hour   = fromBcd(e[-4]);
+        minute = fromBcd(e[-3]);
+        second = fromBcd(e[-2]);
+        frame  = fromBcd(e[-1]);
+        return NETMDERR_NO_ERROR;
+    }
+    return (ret < 0) ? ret : NETMDERR_CMD_FAILED;
+}
+
 
 //--------------------------------------------------------------------------
 //! @brief      cache table of contents

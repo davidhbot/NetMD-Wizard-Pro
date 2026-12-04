@@ -20,6 +20,7 @@
 #include <QResizeEvent>
 #include <QContextMenuEvent>
 #include <QAction>
+#include <QMouseEvent>
 
 //------------------------------------------------------------------------------
 //! @brief      md tree visualization of the data that model contains.
@@ -52,6 +53,11 @@ protected:
     //! @param      event  The event
     //--------------------------------------------------------------------------
     void contextMenuEvent(QContextMenuEvent *event) override;
+
+    //--------------------------------------------------------------------------
+    //! @brief      click on a track's play icon -> playTrack signal
+    //--------------------------------------------------------------------------
+    void mousePressEvent(QMouseEvent *event) override;
     
     //--------------------------------------------------------------------------
     //! @brief      Creates actions belonging to context menu
@@ -68,6 +74,13 @@ protected:
     void treeWalk(DiscContent& content, QAbstractItemModel *pModel, QModelIndex parent = QModelIndex());
 
 signals:
+    //--------------------------------------------------------------------------
+    //! @brief      play icon of a track was clicked
+    //!
+    //! @param      track  0-based track number
+    //--------------------------------------------------------------------------
+    void playTrack(int track);
+
     //--------------------------------------------------------------------------
     //! @brief      signal about track deletion
     //!

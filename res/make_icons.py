@@ -88,3 +88,27 @@ arrow = (30, 136, 229, 255)
 d.rectangle(p(78, 72, 92, 100), fill=arrow)
 d.polygon(p(68, 74, 102, 74, 85, 50), fill=arrow)
 save(img, "export.png")
+
+
+# --- player: play / pause / stop (green / amber / grey round tiles)
+def round_tile(d, color, shade):
+    m = 6 * S
+    d.ellipse([m, m + 4 * S, N - m, N - m], fill=shade)
+    d.ellipse([m, m, N - m, N - m - 4 * S], fill=color)
+
+
+img = canvas(); d = ImageDraw.Draw(img)
+round_tile(d, (67, 160, 71, 255), (46, 125, 50, 255))
+d.polygon(p(48, 34, 96, 62, 48, 90), fill=WHITE)
+save(img, "play.png")
+
+img = canvas(); d = ImageDraw.Draw(img)
+round_tile(d, (255, 160, 0, 255), (230, 120, 0, 255))
+d.rounded_rectangle(p(40, 36, 56, 88), radius=3 * S, fill=WHITE)
+d.rounded_rectangle(p(72, 36, 88, 88), radius=3 * S, fill=WHITE)
+save(img, "pause.png")
+
+img = canvas(); d = ImageDraw.Draw(img)
+round_tile(d, (97, 97, 97, 255), (66, 66, 66, 255))
+d.rounded_rectangle(p(40, 38, 88, 86), radius=4 * S, fill=WHITE)
+save(img, "stop.png")

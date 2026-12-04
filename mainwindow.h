@@ -398,6 +398,19 @@ private:
     QStringList mDropArtists;   ///< artists (album artist preferred) of dropped files
     QStringList mDropAlbums;    ///< albums of dropped files
     QString mLastAutoTitle;     ///< last disc title built from tags
+
+    // --- MD player
+    QTimer* mpPlayTimer = nullptr;  ///< polls playback position
+    bool mPlayerActive  = false;    ///< a track was started
+    bool mPlaying       = false;    ///< playing (not paused)
+    int  mPlayTrack     = -1;       ///< current track (0-based)
+    int  mPlayErrors    = 0;        ///< consecutive position read errors
+    void playMDTrack(int track);
+    void pollPlayPos();
+    void stopPlayer(bool sendStop);
+    void updatePlayerUi();
+    int  mdTrackSecs(int track) const;
+    QString mdTrackTitle(int track) const;
     QString autoDiscTitle() const;
 
     /// a STOP (write TOC) command is running

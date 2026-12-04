@@ -37,6 +37,30 @@ void CMDTreeView::resizeEvent(QResizeEvent *e)
     setColumnWidth(2, (width() / 100) * 10);
 }
 
+void CMDTreeView::mousePressEvent(QMouseEvent *event)
+{
+    QModelIndex idx = indexAt(event->pos());
+    if (idx.isValid() && (event->button() == Qt::LeftButton))
+    {
+        QModelIndex idx0 = idx.sibling(idx.row(), 0);
+        int track = idx0.data(CMDTreeModel::TrackNoRole).toInt();
+        if ((track >= 0) && (idx.column() == 0))
+        {
+            QRect r = visualRect(idx0);
+            int iconW = iconSize().isValid() ? iconSize().width() : 16;
+            if (iconW <= 0) iconW = 16;
+            if ((event->pos().x() >= r.left()) && (event->pos().x() <= (r.left() + iconW + 6)))
+            {
+                setCurrentIndex(idx0);
+                emit playTrack(track);
+                event->accept();
+                return;
+            }
+        }
+    }
+    QTreeView::mousePressEvent(event);
+}
+
 void CMDTreeView::contextMenuEvent(QContextMenuEvent *event)
 {
     if (model() != nullptr)

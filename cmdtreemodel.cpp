@@ -299,7 +299,7 @@ QVariant CMDTreeModel::data(const QModelIndex &index, int role) const
         }
         else if (item->itemRole() == ItemRole::TRACK)
         {
-            return QIcon(":/view/audio");
+            return QIcon(":/buttons/play");
         }
         else if (item->itemRole() == ItemRole::GROUP)
         {
@@ -310,6 +310,25 @@ QVariant CMDTreeModel::data(const QModelIndex &index, int role) const
     if ((role == Qt::EditRole) && (index.column() == 0))
     {
         return item->data(index.column());
+    }
+
+    if (role == TrackNoRole)
+    {
+        return (item->itemRole() == ItemRole::TRACK) ? item->trackNumber() - 1 : -1;
+    }
+
+    if (role == TrackSecsRole)
+    {
+        if ((item->itemRole() == ItemRole::TRACK) && item->rawData().contains("secs"))
+        {
+            return item->rawData()["secs"].get<int>();
+        }
+        return 0;
+    }
+
+    if ((role == Qt::ToolTipRole) && (index.column() == 0) && (item->itemRole() == ItemRole::TRACK))
+    {
+        return tr("Click the play icon to play this track on the recorder");
     }
 
     if (role == Qt::DisplayRole)
