@@ -422,7 +422,9 @@ int CNetMdApi::trackTime(int trackNo, TrackTime& trackTime)
         mpNetMd->exchange(hs, sizeof(hs));
         if ((mpNetMd->exchange(query.get(), 19, &response) >= 31) && (response != nullptr))
         {
-            trackTime.mMinutes   = bcd_to_proper(&response[28], 1) & 0xff;
+            // response[27] holds the hours (tracks longer than 59:59 exist, e.g. one long LP4 recording)
+            trackTime.mMinutes   = (bcd_to_proper(&response[27], 1) & 0xff) * 60
+                                 + (bcd_to_proper(&response[28], 1) & 0xff);
             trackTime.mSeconds   = bcd_to_proper(&response[29], 1) & 0xff;
             trackTime.mTenthSecs = bcd_to_proper(&response[30], 1) & 0xff;
 
