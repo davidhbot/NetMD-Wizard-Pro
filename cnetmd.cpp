@@ -201,6 +201,7 @@ void CNetMD::initNetMdDevice()
                    << QString::fromStdString(mpApi->selectedDevice());
     }
     mDevName = QString::fromStdString(mpApi->getDeviceName());
+    mCanEject = mpApi->deviceConnected() && mpApi->canEjectDisc();
 }
 
 //--------------------------------------------------------------------------
@@ -233,6 +234,7 @@ void CNetMD::disconnectDevice()
     qInfo() << "Disconnect NetMD device" << mDevName;
     mpApi->closeDevice();
     mDevName.clear();
+    mCanEject = false;
 }
 
 //--------------------------------------------------------------------------
@@ -627,6 +629,11 @@ void CNetMD::run()
     case NetMDCmd::STOP:
         qInfo() << "send STOP to" << mDevName;
         ret = mpApi->stop();
+        break;
+
+    case NetMDCmd::EJECT:
+        qInfo() << "send EJECT to" << mDevName;
+        ret = mpApi->ejectDisc();
         break;
 
     case NetMDCmd::TOC_MANIP:

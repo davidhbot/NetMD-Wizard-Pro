@@ -541,6 +541,22 @@ public:
     int stop();
 
     //--------------------------------------------------------------------------
+    //! @brief      ask the device if it supports disc eject (specific inquiry,
+    //!             like netmd-js canEjectDisc). Decks do, portables don't.
+    //!
+    //! @return     true if eject is supported
+    //--------------------------------------------------------------------------
+    bool canEjectDisc();
+
+    //--------------------------------------------------------------------------
+    //! @brief      eject the disc. The device writes pending changes (TOC)
+    //!             to disc before ejecting.
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int ejectDisc();
+
+    //--------------------------------------------------------------------------
     //! @brief      Sets the log level.
     //!
     //! @param[in]  severity  The severity

@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <QThread>
+#include <atomic>
 #include <QFile>
 #include <cstdio>
 #include <QTimer>
@@ -99,6 +100,7 @@ public:
         TOC_MANIP,             ///< TOC manipulation
         IMPORT_TITLES,         ///< import disc / group / track titles (CSV import)
         STOP,                  ///< stop -> device writes TOC to disc
+        EJECT,                 ///< eject -> device writes TOC, then ejects (decks)
         UNKNWON                ///< something different
     };
 
@@ -207,6 +209,7 @@ public:
     //! @return     true if so
     //--------------------------------------------------------------------------
     bool deviceConnected() const;
+    bool canEject() const { return mCanEject; }
 
 private slots:
     //--------------------------------------------------------------------------
@@ -387,6 +390,7 @@ protected:
 
     /// NetMD device name
     QString mDevName;
+    std::atomic_bool mCanEject{false};
 
     /// NetMD API
     netmd::netmd_pp* mpApi;

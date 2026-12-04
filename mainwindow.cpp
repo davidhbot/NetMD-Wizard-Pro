@@ -614,7 +614,7 @@ void MainWindow::on_pushWriteTOC_clicked()
     }
     enableDialogItems(false);
     mStopRunning = true;
-    mpNetMD->start({CNetMD::NetMDCmd::STOP});
+    mpNetMD->start({CNetMD::NetMDCmd::EJECT});
 }
 
 void MainWindow::on_pushImportCSV_clicked()
@@ -817,13 +817,13 @@ void MainWindow::netMdJobDone(bool, int ret)
         enableDialogItems(true);
         if (ret < 0)
         {
-            delayedPopUp(ePopUp::WARNING, tr("Write TOC"), tr("The device didn't accept the STOP command (%1).<br>"
-                                                               "Press STOP on the device instead.").arg(ret));
+            delayedPopUp(ePopUp::WARNING, tr("Eject"), tr("The device didn't accept the EJECT command (%1).<br>"
+                                                          "Click Disconnect, then press STOP on the device instead.").arg(ret));
         }
         else
         {
-            delayedPopUp(ePopUp::INFORMATION, tr("Write TOC"),
-                         tr("STOP sent. If the device shows <b>TOC edit</b>, it is writing to the disc:<br>"
+            delayedPopUp(ePopUp::INFORMATION, tr("Eject"),
+                         tr("EJECT sent. The device writes the TOC (<b>TOC edit</b>) before the disc comes out:<br>"
                             "<b>don't unplug, eject or power off the device until the message disappeared!</b>"));
         }
     }
@@ -1320,7 +1320,11 @@ void MainWindow::enableDialogItems(bool ena)
         ui->pushExportCSV->setEnabled(ena && hasDisc);
         ui->pushImportCSV->setEnabled(ena && hasDisc);
         ui->pushSplitDAO->setEnabled(ena && hasDisc && mTocManip);
-        ui->pushWriteTOC->setEnabled(ena && mpNetMD->deviceConnected());
+        const bool canEject = mpNetMD->deviceConnected() && mpNetMD->canEject();
+        ui->pushWriteTOC->setEnabled(ena && canEject);
+        ui->pushWriteTOC->setToolTip(canEject
+            ? tr("Write the TOC to disc and eject it (decks)")
+            : tr("Not supported by this recorder (portables): click Disconnect, then press STOP on the recorder"));
     }
     ui->pushRefreshMD->setEnabled(ena);
     ui->pushDisconnectMD->setEnabled(ena && mpNetMD->deviceConnected());

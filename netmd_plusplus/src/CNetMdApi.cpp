@@ -202,6 +202,32 @@ int CNetMdApi::stop()
     return (ret < 0) ? ret : NETMDERR_NO_ERROR;
 }
 
+//--------------------------------------------------------------------------
+//! @brief      ask the device if it supports disc eject
+//--------------------------------------------------------------------------
+bool CNetMdApi::canEjectDisc()
+{
+    mFLOW(INFO);
+    // status byte 0x02 = specific inquiry: "would you accept this command?"
+    unsigned char req[] = {0x02, 0x18, 0xc1, 0xff, 0x60, 0x00};
+    NetMDResp resp;
+    mpNetMd->exchange(req, sizeof(req), &resp);
+    bool ok = (resp != nullptr) && ((resp[0] == 0x0c) || (resp[0] == 0x09)); // implemented / accepted
+    mLOG(INFO) << "Disc eject supported: " << (ok ? "yes" : "no");
+    return ok;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      eject the disc (device writes TOC first)
+//--------------------------------------------------------------------------
+int CNetMdApi::ejectDisc()
+{
+    mFLOW(INFO);
+    unsigned char req[] = {0x00, 0x18, 0xc1, 0xff, 0x60, 0x00};
+    int ret = mpNetMd->exchange(req, sizeof(req));
+    return (ret < 0) ? ret : NETMDERR_NO_ERROR;
+}
+
 
 //--------------------------------------------------------------------------
 //! @brief      cache table of contents

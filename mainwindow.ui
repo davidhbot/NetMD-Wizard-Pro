@@ -343,10 +343,10 @@
              </size>
             </property>
             <property name="statusTip">
-             <string>Send STOP to the device, so it writes pending changes to the disc (TOC edit), like pressing STOP on the device.</string>
+             <string>Eject the disc: the device writes pending changes to the disc (TOC edit) first. Decks only.</string>
             </property>
             <property name="text">
-             <string>&amp;Write TOC (Stop)</string>
+             <string>&amp;Eject (write TOC)</string>
             </property>
             <property name="enabled">
              <bool>false</bool>
