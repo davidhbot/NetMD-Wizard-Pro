@@ -61,6 +61,11 @@ MainWindow::MainWindow(QWidget *parent)
         connect(mpNetMD, &CNetMD::progress, ui->progressMDTransfer, &QProgressBar::setValue);
         connect(mpNetMD, &CNetMD::jsonOut, this, &MainWindow::catchJson);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::transferFinished);
+        connect(mpNetMD, &CNetMD::finished, this, &MainWindow::netMdJobDone);
+
+        // restore the last chosen NetMD device
+        QSettings set;
+        mpNetMD->selectDevice(set.value("md_device").toString());
     }
 
     if ((mpXEnc = new CXEnc(this)) != nullptr)
@@ -89,6 +94,8 @@ MainWindow::MainWindow(QWidget *parent)
     ui->statusbar->addPermanentWidget(mpOtfEncode);
     ui->statusbar->addPermanentWidget(mpCDDevice);
     ui->statusbar->addPermanentWidget(mpMDDevice);
+
+    fillMDDeviceList();
 }
 
 MainWindow::~MainWindow()
@@ -293,6 +300,91 @@ void MainWindow::on_pushLoadMD_clicked()
 {
     enableDialogItems(false);
     mpNetMD->start({CNetMD::NetMDCmd::DISCINFO});
+}
+
+//--------------------------------------------------------------------------
+//! @brief      fill the NetMD device combo box
+//--------------------------------------------------------------------------
+void MainWindow::fillMDDeviceList()
+{
+    if (mpNetMD->busy())
+    {
+        return;
+    }
+
+    QSettings set;
+    const QString wanted = set.value("md_device").toString();
+    const CNetMD::MDDevices devs = mpNetMD->listDevices();
+    bool wantedFound = wanted.isEmpty();
+
+    ui->cbxMDDevice->blockSignals(true);
+    ui->cbxMDDevice->clear();
+    ui->cbxMDDevice->addItem(tr("Automatic (first device found)"), QString());
+
+    for (const auto& d : devs)
+    {
+        QString text = QString("%1  [USB %2]").arg(d.mModel).arg(d.mId);
+        if (d.mOpen)
+        {
+            text += QString("  - %1").arg(tr("connected"));
+        }
+        ui->cbxMDDevice->addItem(QIcon(d.mOpen ? ":label/green" : ":label/red"), text, d.mId);
+        wantedFound = wantedFound || (d.mId == wanted);
+    }
+
+    if (!wantedFound)
+    {
+        // remembered device isn't plugged in -> keep it selectable
+        ui->cbxMDDevice->addItem(QIcon(":label/red"), tr("%1 (not found)").arg(wanted), wanted);
+    }
+
+    int idx = ui->cbxMDDevice->findData(wanted);
+    ui->cbxMDDevice->setCurrentIndex((idx < 0) ? 0 : idx);
+    ui->cbxMDDevice->blockSignals(false);
+
+    ui->pushDisconnectMD->setEnabled(ui->pushLoadMD->isEnabled() && mpNetMD->deviceConnected());
+}
+
+void MainWindow::on_pushRefreshMD_clicked()
+{
+    fillMDDeviceList();
+}
+
+void MainWindow::on_cbxMDDevice_activated(int index)
+{
+    const QString id = ui->cbxMDDevice->itemData(index).toString();
+    QSettings set;
+    set.setValue("md_device", id);
+    mpNetMD->selectDevice(id);
+
+    if (mpNetMD->deviceConnected())
+    {
+        statusBar()->showMessage(tr("Press \"(Re)-load MD\" to switch to the chosen device."), 5000);
+    }
+}
+
+void MainWindow::on_pushDisconnectMD_clicked()
+{
+    if (mpNetMD->busy())
+    {
+        return;
+    }
+
+    mpNetMD->disconnectDevice();
+
+    // clear MD view
+    recreateTreeView(CNetMD::EMPTY_JSON_RESP);
+    mpMDDevice->setText(tr("Please re-load MD"));
+    enableDialogItems(true);
+    fillMDDeviceList();
+}
+
+void MainWindow::netMdJobDone(bool, int)
+{
+    if (!mpNetMD->busy())
+    {
+        fillMDDeviceList();
+    }
 }
 
 void MainWindow::mdTitling(CMDTreeModel::ItemRole role, QString title, int no)
@@ -749,6 +841,9 @@ void MainWindow::enableDialogItems(bool ena)
         mpSettings->enaDisaOtf(mpSettings->onthefly(), ena);
     }
     ui->pushLoadMD->setEnabled(ena);
+    ui->cbxMDDevice->setEnabled(ena);
+    ui->pushRefreshMD->setEnabled(ena);
+    ui->pushDisconnectMD->setEnabled(ena && mpNetMD->deviceConnected());
     ui->pushInitCD->setEnabled(ena);
     ui->pushLoadImg->setEnabled(ena);
     ui->cbxTranferMode->setEnabled(ena);

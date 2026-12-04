@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <QTimer>
 #include <QByteArray>
+#include <QVector>
 #include <netmd++.h>
 #include <fstream>
 #include "ctocmanip.h"
@@ -51,6 +52,17 @@ public:
     static constexpr int TOCMANIP_DEV_RESET = 999;
 
     using TocData = CTocManip::TitleVector;
+
+    /// a connected NetMD device
+    struct MDDevice
+    {
+        QString mId;    ///< unique id (USB bus + port path)
+        QString mModel; ///< model name
+        bool    mOpen;  ///< device is currently in use
+    };
+
+    /// list of connected NetMD devices
+    using MDDevices = QVector<MDDevice>;
 
     /// actions to be done on NetMD
     enum class NetMDCmd : uint8_t
@@ -143,6 +155,32 @@ public:
     //! @return     true if running (busy)
     //--------------------------------------------------------------------------
     bool busy();
+
+    //--------------------------------------------------------------------------
+    //! @brief      list connected NetMD devices (call only if not busy)
+    //!
+    //! @return     device list
+    //--------------------------------------------------------------------------
+    MDDevices listDevices();
+
+    //--------------------------------------------------------------------------
+    //! @brief      select the device used on next (re)load
+    //!
+    //! @param[in]  id  device id; empty -> first device found
+    //--------------------------------------------------------------------------
+    void selectDevice(const QString& id);
+
+    //--------------------------------------------------------------------------
+    //! @brief      disconnect (release) the device in use (call only if not busy)
+    //--------------------------------------------------------------------------
+    void disconnectDevice();
+
+    //--------------------------------------------------------------------------
+    //! @brief      is a device connected / open?
+    //!
+    //! @return     true if so
+    //--------------------------------------------------------------------------
+    bool deviceConnected() const;
 
 private slots:
     //--------------------------------------------------------------------------

@@ -335,6 +335,57 @@
            </spacer>
           </item>
           <item>
+           <widget class="QComboBox" name="cbxMDDevice">
+            <property name="minimumSize">
+             <size>
+              <width>220</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="sizeAdjustPolicy">
+             <enum>QComboBox::AdjustToContents</enum>
+            </property>
+            <property name="statusTip">
+             <string>Choose the MiniDisc recorder to use.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QToolButton" name="pushRefreshMD">
+            <property name="minimumSize">
+             <size>
+              <width>28</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Search for connected MiniDisc recorders.</string>
+            </property>
+            <property name="text">
+             <string>&#x21bb;</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushDisconnectMD">
+            <property name="minimumSize">
+             <size>
+              <width>100</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Release the MiniDisc recorder in use.</string>
+            </property>
+            <property name="text">
+             <string>&amp;Disconnect</string>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QPushButton" name="pushLoadMD">
             <property name="minimumSize">
              <size>
@@ -343,7 +394,7 @@
              </size>
             </property>
             <property name="statusTip">
-             <string>Load First MiniDisc found.</string>
+             <string>Connect the chosen MiniDisc recorder and load the disc.</string>
             </property>
             <property name="text">
              <string>(Re)-load &amp;MD</string>
@@ -609,6 +660,9 @@
   <tabstop>tableViewCD</tabstop>
   <tabstop>treeView</tabstop>
   <tabstop>pushInitCD</tabstop>
+  <tabstop>cbxMDDevice</tabstop>
+  <tabstop>pushRefreshMD</tabstop>
+  <tabstop>pushDisconnectMD</tabstop>
   <tabstop>pushLoadMD</tabstop>
  </tabstops>
  <resources>

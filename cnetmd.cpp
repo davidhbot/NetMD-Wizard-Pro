@@ -119,8 +119,52 @@ void CNetMD::initNetMdDevice()
         break;
     }
 
-    mpApi->initDevice();
+    if (mpApi->initDevice() != netmd::NETMDERR_NO_ERROR)
+    {
+        qWarning() << "Can't open NetMD device"
+                   << QString::fromStdString(mpApi->selectedDevice());
+    }
     mDevName = QString::fromStdString(mpApi->getDeviceName());
+}
+
+//--------------------------------------------------------------------------
+//! @brief      list connected NetMD devices
+//--------------------------------------------------------------------------
+CNetMD::MDDevices CNetMD::listDevices()
+{
+    MDDevices devs;
+    for (const auto& d : mpApi->listDevices())
+    {
+        devs.append({QString::fromStdString(d.mId), QString::fromStdString(d.mModel), d.mOpen});
+    }
+    return devs;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      select the device used on next (re)load
+//--------------------------------------------------------------------------
+void CNetMD::selectDevice(const QString& id)
+{
+    qInfo() << "Select NetMD device:" << (id.isEmpty() ? QString("<first found>") : id);
+    mpApi->selectDevice(id.toStdString());
+}
+
+//--------------------------------------------------------------------------
+//! @brief      disconnect (release) the device in use
+//--------------------------------------------------------------------------
+void CNetMD::disconnectDevice()
+{
+    qInfo() << "Disconnect NetMD device" << mDevName;
+    mpApi->closeDevice();
+    mDevName.clear();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      is a device connected / open?
+//--------------------------------------------------------------------------
+bool CNetMD::deviceConnected() const
+{
+    return mpApi->deviceConnected();
 }
 
 //--------------------------------------------------------------------------
@@ -134,6 +178,12 @@ int CNetMD::getDiscInfo()
 
     qInfo() << "getting MD disc / device info ...";
     initNetMdDevice();
+
+    if (!mpApi->deviceConnected())
+    {
+        emit jsonOut(EMPTY_JSON_RESP);
+        return 0;
+    }
     int i;
     uint16_t tc = 0;
 

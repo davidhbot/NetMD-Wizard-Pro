@@ -107,11 +107,11 @@ netmd::netmd_pp* pNetMd = new netmd::netmd_pp();
 ~~~
 if (pNetMd != nullptr)
 {
-    pNetMd->initDevice();
+    pNetMd->initHotPlug();
 }
 ~~~
 
- - If you change or re-plug the device, simply run above code (initDevice()) again!
+ - If you change or re-plug the device, it should be recognized by the hotplug implementation!
 
 ## Examples
 ### Track transfer
@@ -124,15 +124,19 @@ int main()
 {
     netmd::netmd_pp* pNetMd = new netmd::netmd_pp();
 
-    if ((pNetMd != nullptr) && (pNetMd->initDevice() == netmd::NETMDERR_NO_ERROR))
+    if (pNetMd != nullptr)
     {
-        if (pNetMd->otfEncodeSupported())
+        pNetMd->initHotPlug();
+        if (pNetMd->initDevice() == netmd::NETMDERR_NO_ERROR)
         {
-            pNetMd->sendAudioFile("/path/to/nice/audio.wav", "Very nice Audio file (LP2)", netmd::NETMD_DISKFORMAT_LP2);
-        }
-        else
-        {
-            pNetMd->sendAudioFile("/path/to/nice/audio.wav", "Very nice Audio file (SP)", netmd::NO_ONTHEFLY_CONVERSION);
+            if (pNetMd->otfEncodeSupported())
+            {
+                pNetMd->sendAudioFile("/path/to/nice/audio.wav", "Very nice Audio file (LP2)", netmd::NETMD_DISKFORMAT_LP2);
+            }
+            else
+            {
+                pNetMd->sendAudioFile("/path/to/nice/audio.wav", "Very nice Audio file (SP)", netmd::NO_ONTHEFLY_CONVERSION);
+            }
         }
     }
     return 0;
@@ -147,11 +151,15 @@ int main()
 {
     netmd::netmd_pp* pNetMd = new netmd::netmd_pp();
 
-    if ((pNetMd != nullptr) && (pNetMd->initDevice() == netmd::NETMDERR_NO_ERROR))
+    if (pNetMd != nullptr)
     {
-        pNetMd->eraseDisc();
-        pNetMd->setDiscTitle("Amazing MD");
+        pNetMd->initHotPlug();
+        if (pNetMd->initDevice() == netmd::NETMDERR_NO_ERROR)
+        {
+            pNetMd->eraseDisc();
+            pNetMd->setDiscTitle("Amazing MD");
 
+        }
     }
     return 0;
 }
@@ -235,7 +243,10 @@ delete [] pData;
 #include <cstdint>
 #include <sstream>
 #include <vector>
+#include <string>
 #include <ctime>
+#include <functional>
+#include <mutex>
 
 namespace netmd {
 
@@ -346,11 +357,43 @@ struct Group
     std::string mName;  //!< group name
 };
 
+//-----------------------------------------------------------------------------
+//! @brief      NetMD homebrew features
+//-----------------------------------------------------------------------------
+enum HomebrewFeatures : uint32_t
+{
+    NOTHING     = 0x00, //!< no features
+    SP_UPLOAD   = 0x01, //!< SP upload
+    PCM_2_MONO  = 0x02, //!< PCM to mono
+    PCM_SPEEDUP = 0x04, //!< PCM speedup
+    USB_EXEC    = 0x08, //!< USB execution
+};
+
 /// netmd groups
 using Groups = std::vector<Group>;
 
+/// description of a connected, supported NetMD device
+struct NetMdDeviceInfo
+{
+    std::string mId;        //!< unique id (USB bus + port path), stable while plugged into the same port
+    std::string mModel;     //!< model name
+    uint16_t    mVendorId;  //!< USB vendor id
+    uint16_t    mProductId; //!< USB product id
+    bool        mOpen;      //!< true if this is the device currently in use
+};
+
+/// list of connected NetMD devices
+using NetMdDevices = std::vector<NetMdDeviceInfo>;
+
 /// byte vector
 using NetMDByteVector = std::vector<uint8_t>;
+
+//--------------------------------------------------------------------------
+//! @brief hotplug callback function signature
+//
+//! @param[in]  true if device is added; false if removed
+//--------------------------------------------------------------------------
+using EvtCallback = std::function<void(bool)>;
 
 //--------------------------------------------------------------------------
 //! @brief      format helper for TrackTime
@@ -424,6 +467,13 @@ public:
     ~CNetMdApi();
 
     //--------------------------------------------------------------------------
+    //! @brief      init libusb hotplug (native or emulation)
+    //
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int initHotPlug();
+
+    //--------------------------------------------------------------------------
     //! @brief      Initializes the device.
     //!
     //! @return     NetMdErr
@@ -436,6 +486,59 @@ public:
     //! @return     The device name.
     //--------------------------------------------------------------------------
     std::string getDeviceName() const;
+
+    //--------------------------------------------------------------------------
+    //! @brief      list all connected and supported NetMD devices
+    //!
+    //! @return     list of devices (may be empty)
+    //--------------------------------------------------------------------------
+    NetMdDevices listDevices();
+
+    //--------------------------------------------------------------------------
+    //! @brief      select the device to be used by initDevice()
+    //!
+    //! @param[in]  devId  device id as given in NetMdDeviceInfo::mId;
+    //!                    empty string -> use first supported device found
+    //--------------------------------------------------------------------------
+    void selectDevice(const std::string& devId);
+
+    //--------------------------------------------------------------------------
+    //! @brief      get the id of the selected device
+    //!
+    //! @return     device id; empty if no special device was selected
+    //--------------------------------------------------------------------------
+    std::string selectedDevice() const;
+
+    //--------------------------------------------------------------------------
+    //! @brief      get the id of the device currently in use
+    //!
+    //! @return     device id; empty if no device is open
+    //--------------------------------------------------------------------------
+    std::string getDeviceId() const;
+
+    //--------------------------------------------------------------------------
+    //! @brief      release / close the device currently in use (disconnect).
+    //!             It will not be re-opened automatically (hotplug) until
+    //!             initDevice() is called again.
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int closeDevice();
+
+    //--------------------------------------------------------------------------
+    //! @brief      check if a device is open
+    //!
+    //! @return     true if a device is open
+    //--------------------------------------------------------------------------
+    bool deviceConnected() const;
+
+    //--------------------------------------------------------------------------
+    //! @brief      send 'stop' to the device. Like pressing STOP on the device,
+    //!             this makes it write pending changes to disc ("TOC edit").
+    //!
+    //! @return     NetMdErr
+    //--------------------------------------------------------------------------
+    int stop();
 
     //--------------------------------------------------------------------------
     //! @brief      Sets the log level.
@@ -629,16 +732,18 @@ public:
     bool pcm2MonoSupported();
 
     //--------------------------------------------------------------------------
-    //! @brief      enable PCM to mono patch
+    //! @brief      is native mono upload supported?
     //!
-    //! @return     @ref NetMdErr
+    //! @return     true if supported, false if not
     //--------------------------------------------------------------------------
-    int enablePcm2Mono();
+    bool nativeMonoUploadSupported();
 
     //--------------------------------------------------------------------------
-    //! @brief      disable PCM to mono patch
+    //! @brief      is PCM speedup supportd
+    //!
+    //! @return     true if supported, false if not
     //--------------------------------------------------------------------------
-    void disablePcm2Mono();
+    bool pcmSpeedupSupported();
 
     //--------------------------------------------------------------------------
     //! @brief      Sends an audio track
@@ -725,6 +830,34 @@ public:
     //--------------------------------------------------------------------------
     int finalizeTOC(bool reset = false, uint8_t resetWait = 15);
 
+    //--------------------------------------------------------------------------
+    //! @brief start homebrew 
+    //
+    //! @param features OR'd HomebrewFeatures
+    //
+    //! @return NetMdErr
+    //! @see NetMdErr
+    //--------------------------------------------------------------------------
+    int startHBSession(uint32_t features);
+
+    //--------------------------------------------------------------------------
+    //! @brief  stop homebrew session
+    //
+    //! @param features OR'd HomebrewFeatures
+    //
+    //! @return NetMdErr
+    //! @see NetMdErr
+    //--------------------------------------------------------------------------
+    void endHBSession(uint32_t features);
+
+    //--------------------------------------------------------------------------
+    //! @brief      register hotplug callback function
+    //
+    //! @param[in]  cb  callback function to e called on device add / removal
+    //!                 if is nullptr, the callback will be removed
+    //--------------------------------------------------------------------------
+    void registerForHotplugEvents(EvtCallback cb);
+
 private:
     /// disc header
     CMDiscHeader* mpDiscHeader;
@@ -734,6 +867,12 @@ private:
 
     /// secure implementation
     CNetMdSecure* mpSecure;
+
+    /// hotplug callback function
+    EvtCallback mHotplugCallback; 
+
+    /// mutex for hotplug callback
+    std::mutex mMutexHotplug;
 };
 
 namespace toc
