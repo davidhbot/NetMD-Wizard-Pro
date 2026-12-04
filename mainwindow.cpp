@@ -32,6 +32,9 @@
 #include <QSet>
 #include <QKeyEvent>
 #include <QAbstractItemView>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QJsonArray>
 #include "cueparser.h"
 #include "helpers.h"
 
@@ -772,6 +775,240 @@ void MainWindow::on_pushWriteTOC_clicked()
     mpNetMD->start({CNetMD::NetMDCmd::EJECT});
 }
 
+//--------------------------------------------------------------------------
+// Download tracks from MD to FLAC (toolchain/md_download helper, Node.js,
+// netmd-exploits = Web MiniDisc Pro homebrew download code)
+//--------------------------------------------------------------------------
+namespace
+{
+    QString cleanFileName(QString s)
+    {
+        s.replace(QRegularExpression(R"([<>:"/\\|?*\x00-\x1f])"), "_");
+        s = s.simplified();
+        while (s.endsWith('.') || s.endsWith(' ')) s.chop(1);
+        return s;
+    }
+}
+
+void MainWindow::on_pushDownloadMD_clicked()
+{
+    if ((mpMDmodel == nullptr) || mpNetMD->busy() || !mpNetMD->deviceConnected() || (mpDlProc != nullptr))
+    {
+        return;
+    }
+
+    const QString appDir = QApplication::applicationDirPath();
+    const QString script = appDir + "/toolchain/md_download/md_download.js";
+    QString node = appDir + "/toolchain/node.exe";
+    if (!QFile::exists(node)) node = "node";
+    if (!QFile::exists(script))
+    {
+        QMessageBox::warning(this, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
+        return;
+    }
+
+    nlohmann::json md = mpMDmodel->exportJson();
+
+    // disc title "Artist - Album[ - suffix]" -> artist / album
+    QString discArtist, discAlbum;
+    {
+        QStringList parts = realTitle(md, "title").split(" - ");
+        if (parts.size() >= 2)
+        {
+            discArtist = parts.at(0).trimmed();
+            discAlbum  = parts.at(1).trimmed();
+        }
+        else if (!parts.isEmpty())
+        {
+            discAlbum = parts.at(0).trimmed();
+        }
+    }
+
+    // tracks: selected ones, else all
+    QSet<int> selected;
+    for (const auto& idx : ui->treeView->selectionModel()->selectedIndexes())
+    {
+        int no = idx.sibling(idx.row(), 0).data(CMDTreeModel::TrackNoRole).toInt();
+        if (no >= 0) selected.insert(no);
+    }
+
+    QMap<int, QString> titles; // 0-based track -> title
+    if (md.find("tracks") != md.end())
+    {
+        for (const auto& t : md["tracks"])
+        {
+            titles.insert(jsonInt(t, "no"), realTitle(t, "name"));
+        }
+    }
+    if (titles.isEmpty())
+    {
+        return;
+    }
+
+    QSettings set;
+    QString dir = QFileDialog::getExistingDirectory(this, tr("Download tracks to ..."),
+                                                    set.value("download_dir", QStandardPaths::writableLocation(QStandardPaths::MusicLocation)).toString());
+    if (dir.isEmpty())
+    {
+        return;
+    }
+    set.setValue("download_dir", dir);
+
+    const int total  = titles.size();
+    const int digits = (total > 99) ? 3 : 2;
+
+    nlohmann::json job;
+    job["device"] = mpNetMD->currentDeviceId().toStdString();
+    job["ffmpeg"] = QDir::toNativeSeparators(appDir + "/toolchain/ffmpeg.exe").toStdString();
+    job["tmpDir"] = QDir::tempPath().toStdString();
+    job["tracks"] = nlohmann::json::array();
+
+    for (auto it = titles.cbegin(); it != titles.cend(); ++it)
+    {
+        if (!selected.isEmpty() && !selected.contains(it.key())) continue;
+
+        QString title  = it.value().trimmed();
+        QString artist = discArtist;
+
+        // track titles are often "Artist - Title"
+        if (!artist.isEmpty() && (artist.compare("Various Artists", Qt::CaseInsensitive) != 0)
+            && title.startsWith(artist + " - ", Qt::CaseInsensitive))
+        {
+            title = title.mid(artist.size() + 3).trimmed();
+        }
+        else if (title.contains(" - ") && (artist.isEmpty() || (artist.compare("Various Artists", Qt::CaseInsensitive) == 0)))
+        {
+            artist = title.section(" - ", 0, 0).trimmed();
+            title  = title.section(" - ", 1).trimmed();
+        }
+        if (title.isEmpty()) title = tr("Track %1").arg(it.key() + 1);
+
+        QString num  = QString("%1").arg(it.key() + 1, digits, 10, QChar('0'));
+        QString name = (!artist.isEmpty() && !discAlbum.isEmpty())
+                     ? QString("%1 %2 - %3 - %4").arg(num, artist, discAlbum, title)
+                     : QString("%1 %2").arg(num, title);
+
+        nlohmann::json t;
+        t["track"] = it.key();
+        t["out"]   = QDir(dir).filePath(cleanFileName(name) + ".flac").toStdString();
+        nlohmann::json meta;
+        meta["title"] = title.toStdString();
+        if (!artist.isEmpty())     meta["artist"] = artist.toStdString();
+        if (!discAlbum.isEmpty())  meta["album"]  = discAlbum.toStdString();
+        if (!discArtist.isEmpty()) meta["album_artist"] = discArtist.toStdString();
+        meta["track"] = QString("%1/%2").arg(it.key() + 1).arg(total).toStdString();
+        t["meta"] = meta;
+        job["tracks"].push_back(t);
+    }
+
+    mDlCount = static_cast<int>(job["tracks"].size());
+    if (mDlCount == 0)
+    {
+        return;
+    }
+
+    mDlJobFile = QDir::temp().filePath("netmd_wizard_download.json");
+    QFile jf(mDlJobFile);
+    if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        QMessageBox::warning(this, tr("Download tracks"), tr("Can't write %1").arg(mDlJobFile));
+        return;
+    }
+    jf.write(QByteArray::fromStdString(job.dump(2)));
+    jf.close();
+
+    // release the recorder: the helper opens it itself
+    enableDialogItems(false);
+    mpNetMD->disconnectDevice();
+    mpMDDevice->setText(tr("Downloading ..."));
+    ui->labMDTransfer->setText(tr("MD-Download: "));
+    ui->progressMDTransfer->setValue(0);
+
+    mDlDone = 0;
+    mDlErrors.clear();
+    mDlBuf.clear();
+    mDlDir = dir;
+
+    mpDlProc = new QProcess(this);
+    mpDlProc->setWorkingDirectory(appDir + "/toolchain/md_download");
+    connect(mpDlProc, &QProcess::readyReadStandardOutput, this, &MainWindow::downloadOutput);
+    connect(mpDlProc, &QProcess::readyReadStandardError, this, [this]() {
+        for (const auto& l : QString::fromUtf8(mpDlProc->readAllStandardError()).split('\n', Qt::SkipEmptyParts))
+        {
+            qInfo().noquote() << "md_download:" << l.trimmed();
+        }
+    });
+    connect(mpDlProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, &MainWindow::downloadFinished);
+    qInfo() << "start" << node << script << "download" << mDlJobFile;
+    mpDlProc->start(node, {script, "download", mDlJobFile});
+    if (!mpDlProc->waitForStarted(5000))
+    {
+        mDlErrors << tr("Can't start %1").arg(node);
+        downloadFinished(-1, QProcess::CrashExit);
+    }
+}
+
+void MainWindow::downloadOutput()
+{
+    mDlBuf += mpDlProc->readAllStandardOutput();
+    int nl;
+    while ((nl = mDlBuf.indexOf('\n')) >= 0)
+    {
+        QByteArray line = mDlBuf.left(nl).trimmed();
+        mDlBuf.remove(0, nl + 1);
+        QJsonObject o = QJsonDocument::fromJson(line).object();
+        const QString ev = o.value("ev").toString();
+
+        if (ev == "progress")
+        {
+            const int idx = o.value("index").toInt();
+            const int tot = qMax(1, o.value("total").toInt());
+            const double part = qBound(0.0, o.value("read").toDouble() / tot, 1.0);
+            ui->progressMDTransfer->setValue(qRound((idx + part) * 100.0 / mDlCount));
+            ui->labMDTransfer->setText(tr("MD-Download %1/%2: ").arg(idx + 1).arg(mDlCount));
+        }
+        else if (ev == "status")
+        {
+            qInfo().noquote() << "md_download:" << o.value("msg").toString();
+            ui->statusbar->showMessage(o.value("msg").toString(), 10000);
+        }
+        else if (ev == "done")
+        {
+            mDlDone++;
+            ui->progressMDTransfer->setValue(qRound((o.value("index").toInt() + 1) * 100.0 / mDlCount));
+        }
+        else if (ev == "error")
+        {
+            QString msg = o.value("msg").toString();
+            if (o.contains("index")) msg = tr("Track %1: %2").arg(o.value("index").toInt() + 1).arg(msg);
+            qWarning().noquote() << "md_download:" << msg;
+            mDlErrors << msg;
+        }
+    }
+}
+
+void MainWindow::downloadFinished(int exitCode, QProcess::ExitStatus)
+{
+    if (mpDlProc != nullptr)
+    {
+        downloadOutput();
+        mpDlProc->deleteLater();
+        mpDlProc = nullptr;
+    }
+    QFile::remove(mDlJobFile);
+    qInfo() << "md_download finished, exit code" << exitCode << "done" << mDlDone << "of" << mDlCount;
+
+    QString text = tr("%1 of %2 track(s) saved as FLAC in:<br><b>%3</b>").arg(mDlDone).arg(mDlCount).arg(QDir::toNativeSeparators(mDlDir));
+    if (!mDlErrors.isEmpty())
+    {
+        text += "<br><br>" + mDlErrors.join("<br>");
+    }
+    delayedPopUp(mDlErrors.isEmpty() ? ePopUp::INFORMATION : ePopUp::WARNING, tr("Download tracks"), text);
+
+    // reconnect the recorder and reload the disc
+    on_pushLoadMD_clicked();
+}
+
 void MainWindow::on_pushImportCSV_clicked()
 {
     if ((mpMDmodel == nullptr) || mpMDmodel->discConf()->mDevice.isEmpty() || mpNetMD->busy())
@@ -1490,6 +1727,7 @@ void MainWindow::enableDialogItems(bool ena)
         const bool hasDisc = (mpMDmodel != nullptr) && !mpMDmodel->discConf()->mDevice.isEmpty()
                              && (mpMDmodel->discConf()->mDevice != "unknown") && mpNetMD->deviceConnected();
         ui->pushExportCSV->setEnabled(ena && hasDisc);
+        ui->pushDownloadMD->setEnabled(ena && hasDisc && (mpDlProc == nullptr) && (mdTrackSecs(0) > 0));
         ui->pushImportCSV->setEnabled(ena && hasDisc);
         ui->pushSplitDAO->setEnabled(ena && hasDisc && mTocManip);
         const bool canEject = mpNetMD->deviceConnected() && mpNetMD->canEject();

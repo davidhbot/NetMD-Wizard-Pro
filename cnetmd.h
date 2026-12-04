@@ -210,6 +210,7 @@ public:
     //--------------------------------------------------------------------------
     bool deviceConnected() const;
     bool canEject() const { return mCanEject; }
+    QString currentDeviceId() const { return QString::fromStdString(mpApi->getDeviceId()); }
 
     // --- playback on the device (synchronous, only while no job is running)
     int playerPlay();

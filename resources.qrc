@@ -22,6 +22,7 @@
         <file alias="split">res/split.png</file>
         <file alias="import">res/import.png</file>
         <file alias="export">res/export.png</file>
+        <file alias="download">res/download.png</file>
         <file alias="play">res/play.png</file>
         <file alias="pause">res/pause.png</file>
         <file alias="stop">res/stop.png</file>

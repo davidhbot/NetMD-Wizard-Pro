@@ -72,3 +72,5 @@ packages/*
 
 # generated
 git_version.h
+
+md_download/node_modules/

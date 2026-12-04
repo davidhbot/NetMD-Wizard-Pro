@@ -112,3 +112,13 @@ img = canvas(); d = ImageDraw.Draw(img)
 round_tile(d, (97, 97, 97, 255), (66, 66, 66, 255))
 d.rounded_rectangle(p(40, 38, 88, 86), radius=4 * S, fill=WHITE)
 save(img, "stop.png")
+
+# --- download from MD: teal tile, arrow down into a tray
+img = canvas(); d = ImageDraw.Draw(img)
+tile(d, (0, 151, 167, 255), (0, 105, 120, 255))
+d.rectangle(p(56, 22, 72, 62), fill=WHITE)
+d.polygon(p(38, 58, 90, 58, 64, 86), fill=WHITE)
+d.rounded_rectangle(p(24, 80, 34, 104), radius=3 * S, fill=WHITE)
+d.rounded_rectangle(p(94, 80, 104, 104), radius=3 * S, fill=WHITE)
+d.rounded_rectangle(p(24, 94, 104, 104), radius=3 * S, fill=WHITE)
+save(img, "download.png")

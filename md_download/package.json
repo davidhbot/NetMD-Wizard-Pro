@@ -1,0 +1,14 @@
+{
+  "name": "md-download",
+  "private": true,
+  "version": "1.0.0",
+  "description": "NetMD Wizard helper: download tracks from a NetMD device via netmd-exploits (Web MiniDisc Pro code)",
+  "license": "GPL-2.0",
+  "main": "md_download.js",
+  "dependencies": {
+    "netmd-exploits": "^0.5.12",
+    "netmd-js": "^4.4.0",
+    "netmd-tocmanip": "^0.1.4",
+    "usb": "^2.14.0"
+  }
+}

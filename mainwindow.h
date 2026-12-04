@@ -20,6 +20,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QMovie>
+#include <QProcess>
 #include "cjacktheripper.h"
 #include "ccddb.h"
 #include "ccddbentriesdialog.h"
@@ -206,6 +207,13 @@ private slots:
     //! @brief      export MD titles to CSV (Web MiniDisc Pro format)
     //--------------------------------------------------------------------------
     void on_pushExportCSV_clicked();
+
+    //--------------------------------------------------------------------------
+    //! @brief      download MD tracks to FLAC (supported Sony portables)
+    //--------------------------------------------------------------------------
+    void on_pushDownloadMD_clicked();
+    void downloadOutput();
+    void downloadFinished(int exitCode, QProcess::ExitStatus status);
 
     //--------------------------------------------------------------------------
     //! @brief      import MD titles from CSV (Web MiniDisc Pro format)
@@ -401,6 +409,15 @@ private:
 
     // --- MD player
     QTimer* mpPlayTimer = nullptr;  ///< polls playback position
+
+    // --- MD download (helper process)
+    QProcess*   mpDlProc = nullptr;
+    QByteArray  mDlBuf;
+    QString     mDlJobFile;
+    QString     mDlDir;
+    QStringList mDlErrors;
+    int         mDlCount = 0;
+    int         mDlDone  = 0;
     bool mPlayerActive  = false;    ///< a track was started
     bool mPlaying       = false;    ///< playing (not paused)
     int  mPlayTrack     = -1;       ///< current track (0-based)

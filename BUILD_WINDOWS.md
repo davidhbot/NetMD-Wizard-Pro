@@ -33,3 +33,18 @@
    copy `/ucrt64/lib/libnetmd++.dll` and every `/ucrt64/bin` DLL listed by `ldd netmd_wizard.exe`.
    Put `toolchain/*` and `ffmpeg/windows/ffmpeg.exe` into a `toolchain/` sub folder.
    **Don't** copy the DLLs from `toolchain/` next to the exe (older `libwinpthread-1.dll` → error `0xC0000139`).
+
+## Track download helper (MD -> FLAC)
+
+"Download tracks" runs `toolchain/md_download/md_download.js` with Node.js
+(it uses netmd-exploits, the Web MiniDisc Pro homebrew download code).
+To package it:
+
+```
+cd md_download && npm install --omit=dev
+copy md_download.js, package.json and node_modules to <app>/toolchain/md_download/
+copy node.exe (Node.js 20+) to <app>/toolchain/node.exe
+```
+
+Works on Sony portables supported by netmd-exploits (e.g. MZ-NE810, firmware S1.x).
+Decks like the CMT-M373NT are not supported.
