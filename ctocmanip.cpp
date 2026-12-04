@@ -15,6 +15,10 @@
  * You should have received a copy of the GNU General Public License
  */
 #include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
 #include <sstream>
 #include "ctocmanip.h"
 #include "defines.h"
@@ -63,7 +67,10 @@ int CTocManip::manipulateTOC(const TitleVector &trackData, bool resetDev, bool m
         return -1;
     }
 
-    int ret = mpApi->prepareTOCManip();
+    // newer netmd++: TOC access needs the USB exec patch (former prepareTOCManip())
+    qInfo() << "TOC edit: apply USB exec patch ...";
+    int ret = mpApi->startHBSession(netmd::USB_EXEC);
+    qInfo() << "TOC edit: USB exec patch result:" << ret;
 
     if (ret == NETMDERR_NO_ERROR)
     {
@@ -86,6 +93,21 @@ int CTocManip::manipulateTOC(const TitleVector &trackData, bool resetDev, bool m
             {
                 tocData.append(static_cast<char>(toc.at(i)));
             }
+
+            // safety first: keep a copy of the original TOC (3 sectors, 3 * 2352 bytes)
+            const QString bakDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+                                   + "/NetMD Wizard TOC backups";
+            const QString bakName = QString("%1/toc_%2.bin").arg(bakDir)
+                                    .arg(QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss"));
+            QFile bak(bakName);
+            if (!QDir().mkpath(bakDir) || !bak.open(QIODevice::WriteOnly)
+                || (bak.write(tocData) != tocData.size()))
+            {
+                qCritical() << "TOC edit: can't write TOC backup" << bakName << "-> abort!";
+                return NETMDERR_OTHER;
+            }
+            bak.close();
+            qInfo() << "TOC edit: original TOC saved to" << bakName;
 
             CNetMdTOC tocHlp(trackData.size() - 1, trackData.at(0).mLengthInMs, reinterpret_cast<uint8_t*>(tocData.data()));
             std::ostringstream oss;
@@ -116,6 +138,7 @@ int CTocManip::manipulateTOC(const TitleVector &trackData, bool resetDev, bool m
 
             qInfo() << oss.str().c_str();
 
+            qInfo() << "TOC edit: writing TOC sectors ...";
             bool good = true;
             for (i = 0; i < 3; i++)
             {
@@ -134,7 +157,10 @@ int CTocManip::manipulateTOC(const TitleVector &trackData, bool resetDev, bool m
 
             if (good)
             {
-                return mpApi->finalizeTOC(resetDev);
+                qInfo() << "TOC edit: finalize TOC, device reset:" << resetDev << "...";
+                ret = mpApi->finalizeTOC(resetDev);
+                qInfo() << "TOC edit: finalize TOC result:" << ret;
+                return ret;
             }
             else
             {

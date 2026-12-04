@@ -31,6 +31,12 @@ CNetMD::CNetMD(QObject *parent)
 {
     mpApi = new netmd::netmd_pp;
     mNameFLog  = QString("%1/cd2netmd_transfer_log.tmp").arg(QDir::tempPath());
+    {
+        // keep the NetMD log of the previous session
+        const QString prev = QString("%1/cd2netmd_transfer_log.prev.tmp").arg(QDir::tempPath());
+        QFile::remove(prev);
+        QFile::rename(mNameFLog, prev);
+    }
     mTReadLog.setInterval(1000);
     mTReadLog.setSingleShot(false);
     mfLog.setFileName(mNameFLog);
@@ -94,6 +100,76 @@ void CNetMD::start(const TocData& tocData, bool resetDev, bool mono)
     mMono = mono;
     mTReadLog.start();
     QThread::start();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      start title import
+//--------------------------------------------------------------------------
+void CNetMD::start(const TitleImport& data)
+{
+    mLog.clear();
+    mImport = data;
+    mCurrJob.mCmd = NetMDCmd::IMPORT_TITLES;
+    mTReadLog.start();
+    QThread::start();
+}
+
+//--------------------------------------------------------------------------
+//! @brief write imported titles to MD
+//--------------------------------------------------------------------------
+int CNetMD::importTitles()
+{
+    qInfo() << "import titles to" << mDevName;
+    int errors = 0;
+
+    // like Web MiniDisc Pro: wipe all title info (groups) first
+    std::vector<int> gids;
+    for (const auto& g : mpApi->groups())
+    {
+        if (g.mFirst > 0)
+        {
+            gids.push_back(g.mGid);
+        }
+    }
+
+    for (auto it = gids.rbegin(); it != gids.rend(); it++)
+    {
+        if (mpApi->deleteGroup(*it) != netmd::NETMDERR_NO_ERROR)
+        {
+            qWarning() << "Can't delete group" << *it;
+            errors++;
+        }
+    }
+
+    if (renameDisc(mImport.mDiscTitle) != netmd::NETMDERR_NO_ERROR)
+    {
+        errors++;
+    }
+
+    for (const auto& g : mImport.mGroups)
+    {
+        if (addGroup(g.mName, g.mFirst, g.mLast) != netmd::NETMDERR_NO_ERROR)
+        {
+            errors++;
+        }
+    }
+
+    int done = 0;
+    for (const auto& t : mImport.mTracks)
+    {
+        if (renameTrack(t.second, t.first) != netmd::NETMDERR_NO_ERROR)
+        {
+            errors++;
+        }
+        emit progress((++done * 100) / mImport.mTracks.size());
+    }
+
+    if (errors)
+    {
+        qCritical() << errors << "error(s) while importing titles!";
+    }
+
+    return errors ? -1 : 0;
 }
 
 //--------------------------------------------------------------------------
@@ -229,6 +305,8 @@ int CNetMD::getDiscInfo()
         tree.insert("t_used", toSec(&capacity.recorded));
         tree.insert("t_total", toSec(&capacity.total));
         tree.insert("t_free", toSec(&capacity.available));
+        // Web MiniDisc (netmd-js) time unit: 512 frames per second
+        tree.insert("used_frames", toSec(&capacity.recorded) * 512 + capacity.recorded.frame);
     }
 
     Groups mdGroups = mpApi->groups();
@@ -288,6 +366,27 @@ int CNetMD::getDiscInfo()
         os << ttime;
         track.insert("time", os.str().c_str());
 
+        // Web MiniDisc compatible duration (rounded up seconds) and codec
+        track.insert("secs", ttime.mMinutes * 60 + ttime.mSeconds + ((ttime.mTenthSecs > 0) ? 1 : 0));
+        switch (aenc)
+        {
+        case AudioEncoding::SP:
+            track.insert("codec", (channel == 1) ? "SPM" : "SPS");
+            track.insert("kbps", (channel == 1) ? 146 : 292);
+            break;
+        case AudioEncoding::LP2:
+            track.insert("codec", "AT3");
+            track.insert("kbps", 132);
+            break;
+        case AudioEncoding::LP4:
+            track.insert("codec", "AT3");
+            track.insert("kbps", 66);
+            break;
+        default:
+            track.insert("codec", "");
+            break;
+        }
+
         // title
         if (s.empty())
         {
@@ -332,7 +431,6 @@ int CNetMD::writeTrack(const NetMDCmd& cmd, const QString& fName, const QString&
     int ret = netmd::NETMDERR_NO_ERROR;
     netmd::DiskFormat onTheFlyConvert;
 
-    bool spMono = false;
 
     switch(cmd)
     {
@@ -350,10 +448,9 @@ int CNetMD::writeTrack(const NetMDCmd& cmd, const QString& fName, const QString&
         ret = netmd::NETMDERR_NO_ERROR;
         break;
     case NetMDCmd::WRITE_TRACK_SP_MONO:
-        qInfo() << "Enable PCM to Mono patch." << Qt::endl;
-        spMono = true;
+        // netmd++ applies the PCM to mono patch (or uses native mono upload) itself
         onTheFlyConvert = netmd::NETMD_DISKFORMAT_SP_MONO;
-        ret = mpApi->enablePcm2Mono();
+        ret = netmd::NETMDERR_NO_ERROR;
         break;
     default:
         qCritical() << "Wrong command given:" << static_cast<int>(cmd);
@@ -366,12 +463,6 @@ int CNetMD::writeTrack(const NetMDCmd& cmd, const QString& fName, const QString&
         ret = mpApi->sendAudioFile(fName.toStdString(),
                                    static_cast<const char*>(utf8ToMd(title)),
                                    onTheFlyConvert);
-
-        if (spMono)
-        {
-            qInfo() << "Disable PCM to Mono patch." << Qt::endl;
-            mpApi->disablePcm2Mono();
-        }
     }
 
     return ret;
@@ -529,6 +620,15 @@ void CNetMD::run()
         ret = delTrack(mCurrJob.miFirst);
         break;
 
+    case NetMDCmd::IMPORT_TITLES:
+        ret = importTitles();
+        break;
+
+    case NetMDCmd::STOP:
+        qInfo() << "send STOP to" << mDevName;
+        ret = mpApi->stop();
+        break;
+
     case NetMDCmd::TOC_MANIP:
         if (((ret = doTocManip(!!mCurrJob.miFirst)) == 0) && !!mCurrJob.miFirst)
         {
@@ -548,11 +648,13 @@ void CNetMD::run()
 
     if ((mCurrJob.mCmd == NetMDCmd::ERASE_DISC)
         || (mCurrJob.mCmd == NetMDCmd::DEL_TRACK)
+        || (mCurrJob.mCmd == NetMDCmd::IMPORT_TITLES)
         || (ret == TOCMANIP_DEV_RESET)) // TOC edit successful, dev reset done
     {
         getDiscInfo();
     }
 
+    qInfo() << "NetMD job" << static_cast<int>(mCurrJob.mCmd) << "done, result:" << ret;
     emit finished(false, ret);
 }
 

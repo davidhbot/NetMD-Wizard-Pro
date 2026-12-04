@@ -24,6 +24,12 @@
 #include <QTimer>
 #include <QFileDialog>
 #include <QDesktopServices>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QMap>
+#include <QSet>
 #include "cueparser.h"
 #include "helpers.h"
 
@@ -350,6 +356,430 @@ void MainWindow::on_pushRefreshMD_clicked()
     fillMDDeviceList();
 }
 
+//--------------------------------------------------------------------------
+// CSV title export / import, compatible with Web MiniDisc Pro
+//--------------------------------------------------------------------------
+namespace {
+    /// Web MiniDisc Pro CSV header (first entry is written, all are accepted)
+    const QVector<QStringList> WMD_CSV_HEADER = {
+        {"INDEX"}, {"GROUP RANGE"}, {"GROUP NAME"}, {"GROUP FULL WIDTH NAME"},
+        {"NAME"}, {"FULL WIDTH NAME"}, {"HIMD ALBUM", "ALBUM"}, {"HIMD ARTIST", "ARTIST"},
+        {"DURATION"}, {"ENCODING"}, {"BITRATE"}
+    };
+
+    /// old Web MiniDisc CSV header
+    const QStringList WMD_CSV_HEADER_OLD = {
+        "INDEX", "GROUP RANGE", "GROUP NAME", "GROUP FULL WIDTH NAME",
+        "NAME", "FULL WIDTH NAME", "DURATION", "ENCODING"
+    };
+
+    /// placeholder used in the tree view for empty titles
+    const QString UNTITLED = "<untitled>";
+
+    QString realTitle(const nlohmann::json& j, const char* key)
+    {
+        if (j.find(key) == j.end() || !j[key].is_string())
+        {
+            return QString();
+        }
+        QString s = QString::fromStdString(j[key].get<std::string>());
+        return (s == UNTITLED) ? QString() : s;
+    }
+
+    int jsonInt(const nlohmann::json& j, const char* key, int def = 0)
+    {
+        return ((j.find(key) != j.end()) && j[key].is_number()) ? j[key].get<int>() : def;
+    }
+
+    QString secsToText(int s)
+    {
+        return QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+    }
+}
+
+void MainWindow::on_pushExportCSV_clicked()
+{
+    if ((mpMDmodel == nullptr) || mpMDmodel->discConf()->mDevice.isEmpty())
+    {
+        return;
+    }
+
+    nlohmann::json md = mpMDmodel->exportJson();
+    QVector<QStringList> rows;
+
+    QString discTitle = realTitle(md, "title");
+
+    // disc row
+    rows.append({"0", "0-0", "", "", discTitle, "", "", "",
+                 QString::number(jsonInt(md, "used_frames")), "", ""});
+
+    // collect tracks
+    QMap<int, nlohmann::json> tracks; // key: track number (1-based)
+    if (md.find("tracks") != md.end())
+    {
+        for (const auto& t : md["tracks"])
+        {
+            tracks.insert(jsonInt(t, "no") + 1, t);
+        }
+    }
+
+    // groups (1-based first / last)
+    struct Grp { QString name; int first; int last; };
+    QVector<Grp> groups;
+    if (md.find("groups") != md.end())
+    {
+        for (const auto& g : md["groups"])
+        {
+            int first = jsonInt(g, "first", -1);
+            int last  = jsonInt(g, "last", -1);
+            if (first < 1) continue;
+            if (last < first) last = first;
+            groups.append({realTitle(g, "name"), first, last});
+        }
+    }
+
+    auto trackRow = [&](int no, const QString& range, const QString& grpName) {
+        const nlohmann::json& t = tracks[no];
+        int kbps = jsonInt(t, "kbps", -1);
+        rows.append({QString::number(no), range, grpName, "",
+                     realTitle(t, "name"), "", "", "",
+                     QString::number(jsonInt(t, "secs")),
+                     realTitle(t, "codec"),
+                     (kbps < 0) ? QString() : QString::number(kbps)});
+    };
+
+    // ungrouped tracks first (like Web MiniDisc), then the groups
+    for (auto it = tracks.cbegin(); it != tracks.cend(); it++)
+    {
+        bool grouped = false;
+        for (const auto& g : groups)
+        {
+            if ((it.key() >= g.first) && (it.key() <= g.last)) { grouped = true; break; }
+        }
+        if (!grouped)
+        {
+            trackRow(it.key(), "", "");
+        }
+    }
+
+    for (const auto& g : groups)
+    {
+        // Web MiniDisc writes 0-based track indexes in the group range
+        QString range = QString("%1-%2").arg(g.first - 1).arg(g.last - 1);
+        for (int no = g.first; no <= g.last; no++)
+        {
+            if (tracks.contains(no))
+            {
+                trackRow(no, range, g.name);
+            }
+        }
+    }
+
+    QStringList lines;
+    QStringList hdr;
+    for (const auto& h : WMD_CSV_HEADER)
+    {
+        hdr << h.first();
+    }
+    lines << hdr.join(',');
+
+    for (const auto& r : rows)
+    {
+        QStringList esc;
+        for (const auto& f : r)
+        {
+            esc << QString(f).replace(",", "\\,");
+        }
+        lines << esc.join(',');
+    }
+
+    QString fName = discTitle.isEmpty() ? QString("Disc") : discTitle;
+    fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
+
+    QSettings set;
+    QString dir = set.value("csv_dir", QDir::homePath()).toString();
+    fName = QFileDialog::getSaveFileName(this, tr("Export titles to CSV"),
+                                         QString("%1/%2.csv").arg(dir).arg(fName),
+                                         tr("CSV files (*.csv)"));
+    if (fName.isEmpty())
+    {
+        return;
+    }
+    set.setValue("csv_dir", QFileInfo(fName).absolutePath());
+
+    QSaveFile f(fName);
+    if (f.open(QIODevice::WriteOnly))
+    {
+        f.write(lines.join('\n').toUtf8());
+        if (f.commit())
+        {
+            statusBar()->showMessage(tr("Titles exported to %1").arg(fName), 5000);
+            return;
+        }
+    }
+    QMessageBox::critical(this, tr("Error"), tr("Can't write file %1!").arg(fName));
+}
+
+void MainWindow::on_pushSplitDAO_clicked()
+{
+    if ((mpMDmodel == nullptr) || mpNetMD->busy() || !mpNetMD->deviceConnected())
+    {
+        return;
+    }
+
+    if (!mTocManip)
+    {
+        QMessageBox::warning(this, tr("Split DAO track"), tr("Your device doesn't support TOC manipulation."));
+        return;
+    }
+
+    CCDItemModel* pCD = ui->tableViewCD->myModel();
+    if ((pCD == nullptr) || (pCD->rowCount() < 2))
+    {
+        QMessageBox::warning(this, tr("Split DAO track"),
+                             tr("Please load the CD (or the CUE sheet) the DAO track was made from first."));
+        return;
+    }
+
+    nlohmann::json md = mpMDmodel->exportJson();
+    if ((md.find("tracks") == md.end()) || (md["tracks"].size() != 1))
+    {
+        QMessageBox::warning(this, tr("Split DAO track"),
+                             tr("The MD has to contain exactly one track (the DAO track) to be split."));
+        return;
+    }
+
+    // DAO is done from the original CD -> revert any change in track order / count
+    if (mTracksBackup.listType() == c2n::AudioTracks::CD)
+    {
+        revertCDEntries();
+        pCD = ui->tableViewCD->myModel();
+    }
+
+    const nlohmann::json mdTrack = md["tracks"][0];
+    const int mdSecs = jsonInt(mdTrack, "secs");
+    const bool mono  = (realTitle(mdTrack, "codec") == "SPM");
+
+    CNetMD::TocData tocData;
+    double cdSecs = 0.0;
+
+    for (int r = 0; r < pCD->rowCount(); r++)
+    {
+        const QModelIndex idxTitle = pCD->index(r, 0);
+        const QModelIndex idxTime  = pCD->index(r, 1);
+        const double len = idxTime.data(Qt::UserRole).toDouble();
+        const std::time_t tStamp = idxTime.data(CCDItemModel::TSTAMP_ROLE).toDateTime().toTime_t();
+
+        if (tocData.isEmpty())
+        {
+            // disc title / -length first
+            tocData.append({static_cast<const char*>(utf8ToMd(ui->lineCDTitle->text())),
+                            blocksToMs(pCD->audioLength()), tStamp});
+        }
+
+        tocData.append({static_cast<const char*>(utf8ToMd(idxTitle.data().toString())),
+                        static_cast<uint32_t>(std::round(len * 1000.0)), tStamp});
+        cdSecs += len;
+    }
+
+    QString question = tr("Split the MD track into %1 tracks using the track list on the left?\n"
+                          "The TOC of the MD will be rewritten.").arg(pCD->rowCount());
+
+    if (qAbs(cdSecs - mdSecs) >= 2.0)
+    {
+        question += "\n\n" + tr("Warning: the MD track lasts %1, the track list %2. "
+                                "Make sure it is the CD the DAO track was made from!")
+                                .arg(secsToText(mdSecs)).arg(secsToText(static_cast<int>(cdSecs + 0.5)));
+    }
+
+    if (QMessageBox::question(this, tr("Split DAO track"), question) != QMessageBox::Yes)
+    {
+        return;
+    }
+
+    enableDialogItems(false);
+    ui->labMDTransfer->setText(tr("TOC edit: "));
+    ui->progressMDTransfer->setValue(0);
+    mSplitRunning = true;
+    // always reset the device after the TOC edit: without reset the device keeps
+    // the old TOC in memory and may write it back to disc (-> TOC error)
+    mpNetMD->start(tocData, true, mono);
+}
+
+void MainWindow::on_pushWriteTOC_clicked()
+{
+    if (mpNetMD->busy() || !mpNetMD->deviceConnected())
+    {
+        return;
+    }
+    enableDialogItems(false);
+    mStopRunning = true;
+    mpNetMD->start({CNetMD::NetMDCmd::STOP});
+}
+
+void MainWindow::on_pushImportCSV_clicked()
+{
+    if ((mpMDmodel == nullptr) || mpMDmodel->discConf()->mDevice.isEmpty() || mpNetMD->busy())
+    {
+        return;
+    }
+
+    QSettings set;
+    QString fName = QFileDialog::getOpenFileName(this, tr("Import titles from CSV"),
+                                                 set.value("csv_dir", QDir::homePath()).toString(),
+                                                 tr("CSV files (*.csv)"));
+    if (fName.isEmpty())
+    {
+        return;
+    }
+    set.setValue("csv_dir", QFileInfo(fName).absolutePath());
+
+    QFile f(fName);
+    if (!f.open(QIODevice::ReadOnly))
+    {
+        QMessageBox::critical(this, tr("Error"), tr("Can't open file %1!").arg(fName));
+        return;
+    }
+
+    const QString text = QString::fromUtf8(f.readAll());
+    f.close();
+
+    // parse: one record per line, ',' separates, '\,' is a literal comma
+    QVector<QStringList> records;
+    const QRegularExpression sep(R"((?<!\\),)");
+    for (QString line : text.split('\n'))
+    {
+        line = line.trimmed();
+        if (line.isEmpty()) continue;
+        QStringList fields = line.split(sep);
+        for (auto& fld : fields)
+        {
+            fld.replace("\\,", ",");
+        }
+        records.append(fields);
+    }
+
+    if (records.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Import"), tr("Empty CSV file"));
+        return;
+    }
+
+    // backwards compatibility
+    if (records[0] == WMD_CSV_HEADER_OLD)
+    {
+        records[0].clear();
+        for (const auto& h : WMD_CSV_HEADER) records[0] << h.first();
+        for (int i = 1; i < records.size(); i++)
+        {
+            records[i].insert(6, "");  // ALBUM
+            records[i].insert(6, "");  // ARTIST
+            records[i].append("");     // BITRATE
+        }
+    }
+
+    bool malformed = records[0].size() > WMD_CSV_HEADER.size();
+    for (int i = 0; !malformed && (i < records[0].size()); i++)
+    {
+        malformed = !WMD_CSV_HEADER[i].contains(records[0][i]);
+    }
+
+    if (malformed)
+    {
+        QMessageBox::warning(this, tr("Import"), tr("Malformed CSV file"));
+        return;
+    }
+
+    // current disc content
+    nlohmann::json md = mpMDmodel->exportJson();
+    QMap<int, nlohmann::json> tracks; // 0-based
+    if (md.find("tracks") != md.end())
+    {
+        for (const auto& t : md["tracks"])
+        {
+            tracks.insert(jsonInt(t, "no"), t);
+        }
+    }
+
+    const int csvTracks = records.size() - 2; // header + disc row
+    if (tracks.size() != csvTracks)
+    {
+        if (QMessageBox::question(this, tr("Import"),
+                tr("The CSV file describes a disc with %1 tracks.\nThe disc inserted has %2 tracks.\nContinue importing?")
+                    .arg(csvTracks).arg(tracks.size())) != QMessageBox::Yes)
+        {
+            return;
+        }
+    }
+
+    CNetMD::TitleImport imp;
+    imp.mDiscTitle = realTitle(md, "title");
+    QSet<QString> addedRanges;
+
+    for (int r = 1; r < records.size(); r++)
+    {
+        QStringList rec = records[r];
+        while (rec.size() < WMD_CSV_HEADER.size()) rec << "";
+
+        const int index      = rec[0].trimmed().toInt();
+        const QString gRange = QString(rec[1]).remove(' ');
+        const QString grpName = rec[2];
+        const QString name    = rec[4];
+        const int duration    = rec[8].trimmed().toInt();
+        const QString codec   = rec[9].trimmed();
+        const QString bitrate = rec[10].trimmed();
+
+        if (index == 0)
+        {
+            imp.mDiscTitle = name;
+            continue;
+        }
+
+        if (!tracks.contains(index - 1))
+        {
+            // track isn't part of the disc -> skip
+            continue;
+        }
+
+        const nlohmann::json& t = tracks[index - 1];
+        const int curSecs   = jsonInt(t, "secs");
+        const QString curCodec = realTitle(t, "codec");
+        const int curKbps   = jsonInt(t, "kbps", -1);
+
+        if ((qAbs(curSecs - duration) >= 2)
+            || (curCodec.compare(codec, Qt::CaseInsensitive) != 0)
+            || (!bitrate.isEmpty() && (curKbps != bitrate.toInt())))
+        {
+            QString bDesc = bitrate.isEmpty() ? QString() : QString(" (%1 kbps)").arg(bitrate);
+            QString aDesc = (curKbps < 0) ? QString() : QString(" (%1 kbps)").arg(curKbps);
+            if (QMessageBox::question(this, tr("Import"),
+                    tr("The CSV file describes track %1 as a %2 %3%4 track. "
+                       "The actual track %1 is a %5 %6%7 track. Label it according to the file?")
+                        .arg(index).arg(secsToText(duration)).arg(codec).arg(bDesc)
+                        .arg(secsToText(curSecs)).arg(curCodec).arg(aDesc)) != QMessageBox::Yes)
+            {
+                continue;
+            }
+        }
+
+        if (!gRange.isEmpty() && !addedRanges.contains(gRange))
+        {
+            addedRanges.insert(gRange);
+            const QStringList se = gRange.split('-');
+            if (se.size() == 2)
+            {
+                // 0-based in CSV, 1-based in netmd++
+                imp.mGroups.append({grpName, se[0].toInt() + 1, se[1].toInt() + 1});
+            }
+        }
+
+        imp.mTracks.append({index - 1, name});
+    }
+
+    enableDialogItems(false);
+    mpNetMD->start(imp);
+}
+
 void MainWindow::on_cbxMDDevice_activated(int index)
 {
     const QString id = ui->cbxMDDevice->itemData(index).toString();
@@ -379,8 +809,49 @@ void MainWindow::on_pushDisconnectMD_clicked()
     fillMDDeviceList();
 }
 
-void MainWindow::netMdJobDone(bool, int)
+void MainWindow::netMdJobDone(bool, int ret)
 {
+    if (mStopRunning)
+    {
+        mStopRunning = false;
+        enableDialogItems(true);
+        if (ret < 0)
+        {
+            delayedPopUp(ePopUp::WARNING, tr("Write TOC"), tr("The device didn't accept the STOP command (%1).<br>"
+                                                               "Press STOP on the device instead.").arg(ret));
+        }
+        else
+        {
+            delayedPopUp(ePopUp::INFORMATION, tr("Write TOC"),
+                         tr("STOP sent. If the device shows <b>TOC edit</b>, it is writing to the disc:<br>"
+                            "<b>don't unplug, eject or power off the device until the message disappeared!</b>"));
+        }
+    }
+
+    if (mSplitRunning)
+    {
+        mSplitRunning = false;
+
+        if (ret < 0)
+        {
+            enableDialogItems(true);
+            delayedPopUp(ePopUp::CRITICAL, tr("Split DAO track"), tr("Error while editing the TOC (%1). See log file.").arg(ret));
+        }
+        else if (ret == CNetMD::TOCMANIP_DEV_RESET)
+        {
+            // device was reset and disc info re-loaded already
+            ui->progressMDTransfer->setValue(100);
+            delayedPopUp(ePopUp::INFORMATION, tr("Split DAO track"), tr("TOC edit done, the DAO track was split!"));
+        }
+        else
+        {
+            ui->progressMDTransfer->setValue(100);
+            enableDialogItems(true);
+            delayedPopUp(ePopUp::INFORMATION, tr("Split DAO track"),
+                         tr("TOC edit done!<br><b>Please re-insert the minidisc in your device</b> and re-load the MD."));
+        }
+    }
+
     if (!mpNetMD->busy())
     {
         fillMDDeviceList();
@@ -610,6 +1081,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 }
 
                 labText = tr("TOC edit");
+                ui->progressMDTransfer->setValue(0);
 
                 // start TOC manipulation
                 mpNetMD->start(tocData, mpSettings->devReset(), mTransferMode.isMono());
@@ -842,6 +1314,14 @@ void MainWindow::enableDialogItems(bool ena)
     }
     ui->pushLoadMD->setEnabled(ena);
     ui->cbxMDDevice->setEnabled(ena);
+    {
+        const bool hasDisc = (mpMDmodel != nullptr) && !mpMDmodel->discConf()->mDevice.isEmpty()
+                             && (mpMDmodel->discConf()->mDevice != "unknown") && mpNetMD->deviceConnected();
+        ui->pushExportCSV->setEnabled(ena && hasDisc);
+        ui->pushImportCSV->setEnabled(ena && hasDisc);
+        ui->pushSplitDAO->setEnabled(ena && hasDisc && mTocManip);
+        ui->pushWriteTOC->setEnabled(ena && mpNetMD->deviceConnected());
+    }
     ui->pushRefreshMD->setEnabled(ena);
     ui->pushDisconnectMD->setEnabled(ena && mpNetMD->deviceConnected());
     ui->pushInitCD->setEnabled(ena);

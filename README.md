@@ -1,3 +1,26 @@
+# NetMD Wizard Pro
+
+Fork of [Jo2003/cd2netmd_gui](https://github.com/Jo2003/cd2netmd_gui) (NetMD Wizard) with these additions:
+
+- **Recorder selection**: choose which NetMD recorder to use when several are plugged in (identified by USB port), connect / **Disconnect** it. The choice is remembered.
+- **Export / import titles as CSV**, compatible with Web MiniDisc Pro's *Export titles to CSV* / *Import titles from CSV* (disc title, groups, track titles).
+- **Split DAO track**: split a DAO track already on the MD into the tracks listed on the left (TOC edit). The original TOC is saved to `Documents/NetMD Wizard TOC backups` first, and the device is always reset afterwards.
+- **Write TOC (Stop)**: send STOP to the recorder so it writes pending changes to the disc (like pressing STOP on the device).
+- Keeps the logs of the previous session (`cd2netmd_gui.prev.log`, `cd2netmd_transfer_log.prev.tmp` in the temp folder).
+
+It ships a modified copy of [netmd++](https://github.com/Jo2003/netmd_plusplus) in [`netmd_plusplus/`](netmd_plusplus) (based on upstream `1da9cb6`), with:
+
+- device listing / selection / close API (`listDevices()`, `selectDevice()`, `closeDevice()`, `stop()`),
+- fix: endless recursion `updatePatchStorage()` <-> `safetyPatch()` on S1.x firmware (hang at *TOC edit*),
+- fix: wait 50 s (like Web MiniDisc Pro) instead of 21 s after triggering the UTOC write, otherwise the TOC never reached the disc on a MZ-NE810 (S1.600),
+- the GUI is adapted to the current netmd++ API (mono upload, `startHBSession(USB_EXEC)`).
+
+> After a TOC edit the recorder may show **TOC edit** for several minutes once STOP is pressed: don't unplug or power it off until the message disappears.
+
+See [BUILD_WINDOWS.md](BUILD_WINDOWS.md) to build on Windows.
+
+---
+
 # NetMD Wizard
 A tool like Sonys NetMD Simple Burner to transfer audio from CD to NetMD. It is written in C++ using the Qt framework.
 It supports Windows 7 64bit and newer, MacOS 10.13 and newer, and Ubuntu (and derivates) 18.04 and newer.

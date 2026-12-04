@@ -335,6 +335,94 @@
            </spacer>
           </item>
           <item>
+           <widget class="QPushButton" name="pushWriteTOC">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Send STOP to the device, so it writes pending changes to the disc (TOC edit), like pressing STOP on the device.</string>
+            </property>
+            <property name="text">
+             <string>&amp;Write TOC (Stop)</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushSplitDAO">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Split the single DAO track on MD into the tracks listed on the left (TOC edit).</string>
+            </property>
+            <property name="text">
+             <string>&amp;Split DAO track</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushExportCSV">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Export disc, group and track titles to a CSV file (Web MiniDisc Pro format).</string>
+            </property>
+            <property name="text">
+             <string>E&amp;xport titles</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushImportCSV">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Import disc, group and track titles from a CSV file (Web MiniDisc Pro format).</string>
+            </property>
+            <property name="text">
+             <string>&amp;Import titles</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QComboBox" name="cbxMDDevice">
             <property name="minimumSize">
              <size>
@@ -660,6 +748,10 @@
   <tabstop>tableViewCD</tabstop>
   <tabstop>treeView</tabstop>
   <tabstop>pushInitCD</tabstop>
+  <tabstop>pushWriteTOC</tabstop>
+  <tabstop>pushSplitDAO</tabstop>
+  <tabstop>pushExportCSV</tabstop>
+  <tabstop>pushImportCSV</tabstop>
   <tabstop>cbxMDDevice</tabstop>
   <tabstop>pushRefreshMD</tabstop>
   <tabstop>pushDisconnectMD</tabstop>

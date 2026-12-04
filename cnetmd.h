@@ -64,6 +64,22 @@ public:
     /// list of connected NetMD devices
     using MDDevices = QVector<MDDevice>;
 
+    /// titles to be written to the MD (CSV import)
+    struct TitleImport
+    {
+        /// a group to create
+        struct Group
+        {
+            QString mName;  ///< group name
+            int     mFirst; ///< first track (1-based)
+            int     mLast;  ///< last track (1-based)
+        };
+
+        QString mDiscTitle;                   ///< disc title
+        QVector<Group> mGroups;               ///< groups to create
+        QVector<QPair<int, QString>> mTracks; ///< track no. (0-based) + title
+    };
+
     /// actions to be done on NetMD
     enum class NetMDCmd : uint8_t
     {
@@ -81,6 +97,8 @@ public:
         ERASE_DISC,            ///< erase disc
         DEL_TRACK,             ///< delete track
         TOC_MANIP,             ///< TOC manipulation
+        IMPORT_TITLES,         ///< import disc / group / track titles (CSV import)
+        STOP,                  ///< stop -> device writes TOC to disc
         UNKNWON                ///< something different
     };
 
@@ -143,6 +161,14 @@ public:
     //! @param[in]  mono     mono flag for TOC edit
     //--------------------------------------------------------------------------
     void start(const TocData& tocData, bool resetDev, bool mono = false);
+
+    //--------------------------------------------------------------------------
+    //! @brief      start title import (wipes all groups, sets disc title,
+    //!             creates groups, renames tracks)
+    //!
+    //! @param[in]  data  titles to write
+    //--------------------------------------------------------------------------
+    void start(const TitleImport& data);
 
     //--------------------------------------------------------------------------
     //! @brief      thread function
@@ -320,6 +346,13 @@ protected:
     int doTocManip(bool devReset);
 
     //--------------------------------------------------------------------------
+    //! @brief write imported titles to MD
+    //!
+    //! @return 0 -> success; else -> error
+    //--------------------------------------------------------------------------
+    int importTitles();
+
+    //--------------------------------------------------------------------------
     //! @brief netmd_time to time_t
     //!
     //! @param[in] t netmd_time
@@ -360,4 +393,7 @@ protected:
 
     /// mono flag
     bool mMono;
+
+    /// title import data
+    TitleImport mImport;
 };

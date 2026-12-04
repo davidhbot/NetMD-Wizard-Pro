@@ -107,6 +107,12 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MAC
     qRegisterMetaType<CDRUtil::CDTextData>("CDRUtil::CDTextData");
 #endif // Q_OS_MAC
+    {
+        // keep the log of the previous session (e.g. after a hang / kill)
+        const QString prev = QString("%1/cd2netmd_gui.prev.log").arg(QDir::tempPath());
+        QFile::remove(prev);
+        QFile::rename(g_logFileName, prev);
+    }
     s_logFile.open(QIODevice::Text | QIODevice::Truncate | QIODevice::WriteOnly);
     qInstallMessageHandler(logger);
     QApplication a(argc, argv);

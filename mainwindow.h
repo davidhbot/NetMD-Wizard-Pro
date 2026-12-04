@@ -203,6 +203,26 @@ private slots:
     void on_pushRefreshMD_clicked();
 
     //--------------------------------------------------------------------------
+    //! @brief      export MD titles to CSV (Web MiniDisc Pro format)
+    //--------------------------------------------------------------------------
+    void on_pushExportCSV_clicked();
+
+    //--------------------------------------------------------------------------
+    //! @brief      import MD titles from CSV (Web MiniDisc Pro format)
+    //--------------------------------------------------------------------------
+    void on_pushImportCSV_clicked();
+
+    //--------------------------------------------------------------------------
+    //! @brief      split an existing DAO track on MD using the CD track list
+    //--------------------------------------------------------------------------
+    void on_pushSplitDAO_clicked();
+
+    //--------------------------------------------------------------------------
+    //! @brief      send STOP -> device writes the TOC to disc
+    //--------------------------------------------------------------------------
+    void on_pushWriteTOC_clicked();
+
+    //--------------------------------------------------------------------------
     //! @brief      disconnect the NetMD device in use
     //--------------------------------------------------------------------------
     void on_pushDisconnectMD_clicked();
@@ -372,6 +392,12 @@ private:
 
     /// does the device support pcm2Mono
     bool mPcm2Mono;
+
+    /// a stand-alone DAO split (TOC edit) is running
+    bool mSplitRunning = false;
+
+    /// a STOP (write TOC) command is running
+    bool mStopRunning = false;
 
     /// show SP download support
     StatusWidget   *mpSpUpload;

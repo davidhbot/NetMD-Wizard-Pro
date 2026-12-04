@@ -69,3 +69,6 @@ install/*
 release/*
 debug/*
 packages/*
+
+# generated
+git_version.h
