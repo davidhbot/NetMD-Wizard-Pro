@@ -30,6 +30,8 @@
 #include <QDir>
 #include <QMap>
 #include <QSet>
+#include <QKeyEvent>
+#include <QAbstractItemView>
 #include "cueparser.h"
 #include "helpers.h"
 
@@ -102,6 +104,29 @@ MainWindow::MainWindow(QWidget *parent)
     ui->statusbar->addPermanentWidget(mpMDDevice);
 
     fillMDDeviceList();
+    ui->cbxMDDevice->installEventFilter(this);
+}
+
+//--------------------------------------------------------------------------
+//! @brief      re-scan NetMD devices right before the device list opens
+//--------------------------------------------------------------------------
+bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
+{
+    if ((obj == ui->cbxMDDevice) && ui->cbxMDDevice->isEnabled())
+    {
+        bool opens = (ev->type() == QEvent::MouseButtonPress);
+        if (ev->type() == QEvent::KeyPress)
+        {
+            auto* ke = static_cast<QKeyEvent*>(ev);
+            opens = (ke->key() == Qt::Key_F4) || (ke->key() == Qt::Key_Space)
+                    || ((ke->key() == Qt::Key_Down) && (ke->modifiers() & Qt::AltModifier));
+        }
+        if (opens && !ui->cbxMDDevice->view()->isVisible())
+        {
+            fillMDDeviceList();
+        }
+    }
+    return QMainWindow::eventFilter(obj, ev);
 }
 
 MainWindow::~MainWindow()
@@ -351,10 +376,6 @@ void MainWindow::fillMDDeviceList()
     ui->pushDisconnectMD->setEnabled(ui->pushLoadMD->isEnabled() && mpNetMD->deviceConnected());
 }
 
-void MainWindow::on_pushRefreshMD_clicked()
-{
-    fillMDDeviceList();
-}
 
 //--------------------------------------------------------------------------
 // CSV title export / import, compatible with Web MiniDisc Pro
@@ -1326,7 +1347,6 @@ void MainWindow::enableDialogItems(bool ena)
             ? tr("Write the TOC to disc and eject it (decks)")
             : tr("Not supported by this recorder (portables): click Disconnect, then press STOP on the recorder"));
     }
-    ui->pushRefreshMD->setEnabled(ena);
     ui->pushDisconnectMD->setEnabled(ena && mpNetMD->deviceConnected());
     ui->pushInitCD->setEnabled(ena);
     ui->pushLoadImg->setEnabled(ena);

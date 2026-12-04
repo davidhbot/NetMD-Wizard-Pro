@@ -95,6 +95,11 @@ protected:
     void closeEvent(QCloseEvent* e) override;
 
     //--------------------------------------------------------------------------
+    //! @brief      re-scan NetMD devices whenever the device list is opened
+    //--------------------------------------------------------------------------
+    bool eventFilter(QObject* obj, QEvent* ev) override;
+
+    //--------------------------------------------------------------------------
     //! @brief      something changed
     //!
     //! @param[in]  e pointer to event
@@ -196,11 +201,6 @@ private slots:
     //! @brief      Called when push load md clicked.
     //--------------------------------------------------------------------------
     void on_pushLoadMD_clicked();
-
-    //--------------------------------------------------------------------------
-    //! @brief      re-scan connected NetMD devices
-    //--------------------------------------------------------------------------
-    void on_pushRefreshMD_clicked();
 
     //--------------------------------------------------------------------------
     //! @brief      export MD titles to CSV (Web MiniDisc Pro format)

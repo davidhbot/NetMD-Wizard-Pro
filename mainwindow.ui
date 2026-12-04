@@ -306,13 +306,6 @@
        </property>
        <layout class="QVBoxLayout" name="verticalLayout_3">
         <item>
-         <widget class="CMDTreeView" name="treeView">
-          <property name="selectionMode">
-           <enum>QAbstractItemView::ContiguousSelection</enum>
-          </property>
-         </widget>
-        </item>
-        <item>
          <layout class="QHBoxLayout" name="horizontalLayout_2">
           <item>
            <widget class="QLabel" name="labFreeTime">
@@ -335,28 +328,6 @@
            </spacer>
           </item>
           <item>
-           <widget class="QPushButton" name="pushWriteTOC">
-            <property name="minimumSize">
-             <size>
-              <width>90</width>
-              <height>28</height>
-             </size>
-            </property>
-            <property name="statusTip">
-             <string>Eject the disc: the device writes pending changes to the disc (TOC edit) first. Decks only.</string>
-            </property>
-            <property name="text">
-             <string>&amp;Eject (write TOC)</string>
-            </property>
-            <property name="enabled">
-             <bool>false</bool>
-            </property>
-            <property name="flat">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
            <widget class="QPushButton" name="pushSplitDAO">
             <property name="minimumSize">
              <size>
@@ -373,27 +344,15 @@
             <property name="enabled">
              <bool>false</bool>
             </property>
-            <property name="flat">
-             <bool>true</bool>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/split</normaloff>:/buttons/split</iconset>
             </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushExportCSV">
-            <property name="minimumSize">
+            <property name="iconSize">
              <size>
-              <width>90</width>
-              <height>28</height>
+              <width>24</width>
+              <height>24</height>
              </size>
-            </property>
-            <property name="statusTip">
-             <string>Export disc, group and track titles to a CSV file (Web MiniDisc Pro format).</string>
-            </property>
-            <property name="text">
-             <string>E&amp;xport titles</string>
-            </property>
-            <property name="enabled">
-             <bool>false</bool>
             </property>
             <property name="flat">
              <bool>true</bool>
@@ -417,6 +376,48 @@
             <property name="enabled">
              <bool>false</bool>
             </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/import</normaloff>:/buttons/import</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushExportCSV">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Export disc, group and track titles to a CSV file (Web MiniDisc Pro format).</string>
+            </property>
+            <property name="text">
+             <string>E&amp;xport titles</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/export</normaloff>:/buttons/export</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
             <property name="flat">
              <bool>true</bool>
             </property>
@@ -435,41 +436,6 @@
             </property>
             <property name="statusTip">
              <string>Choose the MiniDisc recorder to use.</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QToolButton" name="pushRefreshMD">
-            <property name="minimumSize">
-             <size>
-              <width>28</width>
-              <height>28</height>
-             </size>
-            </property>
-            <property name="statusTip">
-             <string>Search for connected MiniDisc recorders.</string>
-            </property>
-            <property name="text">
-             <string>&#x21bb;</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushDisconnectMD">
-            <property name="minimumSize">
-             <size>
-              <width>100</width>
-              <height>28</height>
-             </size>
-            </property>
-            <property name="statusTip">
-             <string>Release the MiniDisc recorder in use.</string>
-            </property>
-            <property name="text">
-             <string>&amp;Disconnect</string>
-            </property>
-            <property name="flat">
-             <bool>true</bool>
             </property>
            </widget>
           </item>
@@ -502,7 +468,75 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QPushButton" name="pushDisconnectMD">
+            <property name="minimumSize">
+             <size>
+              <width>100</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Release the MiniDisc recorder in use.</string>
+            </property>
+            <property name="text">
+             <string>&amp;Disconnect</string>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/disconnect</normaloff>:/buttons/disconnect</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushWriteTOC">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Eject the disc: the device writes pending changes to the disc (TOC edit) first. Decks only.</string>
+            </property>
+            <property name="text">
+             <string>&amp;Eject (write TOC)</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/eject</normaloff>:/buttons/eject</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
          </layout>
+        </item>
+        <item>
+         <widget class="CMDTreeView" name="treeView">
+          <property name="selectionMode">
+           <enum>QAbstractItemView::ContiguousSelection</enum>
+          </property>
+         </widget>
         </item>
        </layout>
       </widget>
@@ -748,14 +782,13 @@
   <tabstop>tableViewCD</tabstop>
   <tabstop>treeView</tabstop>
   <tabstop>pushInitCD</tabstop>
-  <tabstop>pushWriteTOC</tabstop>
   <tabstop>pushSplitDAO</tabstop>
-  <tabstop>pushExportCSV</tabstop>
   <tabstop>pushImportCSV</tabstop>
+  <tabstop>pushExportCSV</tabstop>
   <tabstop>cbxMDDevice</tabstop>
-  <tabstop>pushRefreshMD</tabstop>
-  <tabstop>pushDisconnectMD</tabstop>
   <tabstop>pushLoadMD</tabstop>
+  <tabstop>pushDisconnectMD</tabstop>
+  <tabstop>pushWriteTOC</tabstop>
  </tabstops>
  <resources>
   <include location="resources.qrc"/>

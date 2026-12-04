@@ -17,6 +17,11 @@
         <file alias="cue">res/cue.png</file>
         <file alias="help">res/help.png</file>
         <file alias="log">res/log_file.png</file>
+        <file alias="eject">res/eject.png</file>
+        <file alias="disconnect">res/disconnect.png</file>
+        <file alias="split">res/split.png</file>
+        <file alias="import">res/import.png</file>
+        <file alias="export">res/export.png</file>
     </qresource>
     <qresource prefix="/dark">
         <file alias="wait">res/wait_ani_dk.gif</file>
