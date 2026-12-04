@@ -395,6 +395,10 @@ private:
 
     /// a stand-alone DAO split (TOC edit) is running
     bool mSplitRunning = false;
+    QStringList mDropArtists;   ///< artists (album artist preferred) of dropped files
+    QStringList mDropAlbums;    ///< albums of dropped files
+    QString mLastAutoTitle;     ///< last disc title built from tags
+    QString autoDiscTitle() const;
 
     /// a STOP (write TOC) command is running
     bool mStopRunning = false;

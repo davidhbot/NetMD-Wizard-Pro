@@ -226,12 +226,26 @@ int checkAudioFile(const QString& fileName, uint32_t& conversion, int& length, S
                 pTag->mTitle  = QString::fromStdString(f.tag()->title().to8Bit(true));
                 pTag->mNumber = f.tag()->track();
                 pTag->mYear   = f.tag()->year();
+                pTag->mAlbumArtist = "";
+                if (f.file() != nullptr)
+                {
+                    TagLib::PropertyMap props = f.file()->properties();
+                    for (const char* key : {"ALBUMARTIST", "ALBUM ARTIST"})
+                    {
+                        if (props.contains(key) && !props[key].isEmpty())
+                        {
+                            pTag->mAlbumArtist = QString::fromStdString(props[key].front().to8Bit(true));
+                            break;
+                        }
+                    }
+                }
             }
             else
             {
                 // we don't have much information to fill in ...
                 pTag->mAlbum  = "";
                 pTag->mArtist = "";
+                pTag->mAlbumArtist = "";
                 pTag->mTitle  = fi.baseName();
                 pTag->mNumber = 1;
                 pTag->mYear   = -1;
@@ -281,6 +295,7 @@ int checkAudioFile(const QString& fileName, uint32_t& conversion, int& length, S
                 // we don't have much information to fill in ...
                 pTag->mAlbum  = "";
                 pTag->mArtist = "";
+                pTag->mAlbumArtist = "";
                 pTag->mTitle  = fi.baseName();
                 pTag->mNumber = 1;
                 pTag->mYear   = -1;

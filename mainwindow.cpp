@@ -1549,6 +1549,9 @@ void MainWindow::catchDropped(QStringList sl)
         tracks.setListType(c2n::AudioTracks::FILES);
         ui->lineCDTitle->clear();
         wholeLength = 0;
+        mDropArtists.clear();
+        mDropAlbums.clear();
+        mLastAutoTitle.clear();
     }
 
     for (const auto& url : sl)
@@ -1578,6 +1581,16 @@ void MainWindow::catchDropped(QStringList sl)
                 trackInfo.mTitle = titleFromFileName(url);
             }
 
+            QString discArtist = tag.mAlbumArtist.trimmed().isEmpty() ? tag.mArtist.trimmed() : tag.mAlbumArtist.trimmed();
+            if (!discArtist.isEmpty())
+            {
+                mDropArtists.append(discArtist);
+            }
+            if (!tag.mAlbum.trimmed().isEmpty())
+            {
+                mDropAlbums.append(tag.mAlbum.trimmed());
+            }
+
             if (tag.mYear > 0)
             {
                 qInfo() << "Found year" << tag.mYear << "files ID tags!";
@@ -1596,9 +1609,11 @@ void MainWindow::catchDropped(QStringList sl)
         trackInfo.mFileName = "";
         trackInfo.mStartLba = 0;
         trackInfo.mLbCount  = wholeLength;
-        if (ui->lineCDTitle->text().isEmpty())
+        // rebuild the title from tags, unless the user edited it
+        if (ui->lineCDTitle->text().isEmpty() || (ui->lineCDTitle->text() == mLastAutoTitle))
         {
-            trackInfo.mTitle = tr("(Maybe) Various Artists - Dropped Hits (%1)").arg(QDateTime::currentDateTime().toString());
+            mLastAutoTitle   = autoDiscTitle();
+            trackInfo.mTitle = mLastAutoTitle;
         }
         else
         {
@@ -1612,6 +1627,71 @@ void MainWindow::catchDropped(QStringList sl)
         mpRipper->setDeviceInfo("Drag'n'Drop");
         catchCDDBEntry(tracks);
     }
+}
+
+//--------------------------------------------------------------------------
+//! @brief      build disc title from dropped files' tags:
+//!             Artist - Album - Suffix (settings); empty parts are skipped,
+//!             several artists give "Various Artists"
+//!
+//! @return     disc title
+//--------------------------------------------------------------------------
+QString MainWindow::autoDiscTitle() const
+{
+    // most frequent value (case insensitive), first seen wins on a tie
+    auto mostCommon = [](const QStringList& sl, int& distinct) -> QString {
+        QStringList keys;
+        QList<int> counts;
+        QStringList firstSeen;
+        for (const auto& v : sl)
+        {
+            int idx = keys.indexOf(v.toLower());
+            if (idx < 0)
+            {
+                keys.append(v.toLower());
+                counts.append(1);
+                firstSeen.append(v);
+            }
+            else
+            {
+                counts[idx]++;
+            }
+        }
+        distinct = keys.size();
+        int best = -1;
+        for (int i = 0; i < counts.size(); i++)
+        {
+            if ((best < 0) || (counts.at(i) > counts.at(best)))
+            {
+                best = i;
+            }
+        }
+        return (best < 0) ? QString() : firstSeen.at(best);
+    };
+
+    int nArtists = 0, nAlbums = 0;
+    QString artist = mostCommon(mDropArtists, nArtists);
+    QString album  = mostCommon(mDropAlbums, nAlbums);
+
+    if (nArtists > 1)
+    {
+        artist = "Various Artists";
+    }
+
+    QStringList parts;
+    for (const auto& p : {artist, album, mpSettings->titleSuffix()})
+    {
+        if (!p.isEmpty())
+        {
+            parts.append(p);
+        }
+    }
+
+    if (parts.isEmpty())
+    {
+        return tr("(Maybe) Various Artists - Dropped Hits (%1)").arg(QDateTime::currentDateTime().toString());
+    }
+    return parts.join(" - ");
 }
 
 //--------------------------------------------------------------------------

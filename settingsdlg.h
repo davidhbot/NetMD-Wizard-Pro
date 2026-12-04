@@ -158,6 +158,7 @@ public:
     //! @return     true if enabled
     //--------------------------------------------------------------------------
     bool noArtistInTitle() const;
+    QString titleSuffix() const;
 
 private slots:
     //--------------------------------------------------------------------------

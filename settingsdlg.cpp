@@ -52,6 +52,7 @@ SettingsDlg::~SettingsDlg()
     set.setValue("dev_reset", ui->checkDevReset->isChecked());
     set.setValue("read_speed", ui->comboReadSpeed->currentIndex());
     set.setValue("no_artist_title", ui->checkNoArtist->isChecked());
+    set.setValue("title_suffix", ui->lineTitleSuffix->text());
     delete ui;
 }
 
@@ -192,6 +193,16 @@ bool SettingsDlg::noArtistInTitle() const
     return ui->checkNoArtist->isChecked();
 }
 
+//--------------------------------------------------------------------------
+//! @brief      text appended to disc title built from file tags
+//!
+//! @return     suffix text (trimmed)
+//--------------------------------------------------------------------------
+QString SettingsDlg::titleSuffix() const
+{
+    return ui->lineTitleSuffix->text().trimmed();
+}
+
 void SettingsDlg::on_comboBox_currentIndexChanged(int index)
 {
     QFile styleFile;
@@ -313,6 +324,8 @@ void SettingsDlg::loadSettings()
     {
         ui->checkNoArtist->setChecked(false);
     }
+
+    ui->lineTitleSuffix->setText(set.value("title_suffix").toString());
 
     emit loadingComplete();
 }

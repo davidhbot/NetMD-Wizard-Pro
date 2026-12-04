@@ -19,6 +19,7 @@
 #include "defines.h"
 #include <taglib/tag.h>
 #include <taglib/fileref.h>
+#include <taglib/tpropertymap.h>
 #include <taglib/audioproperties.h>
 #include <taglib/apeproperties.h>
 #include <taglib/flacproperties.h>
@@ -59,6 +60,7 @@ namespace audio {
         QString mTitle;     ///< track title
         QString mAlbum;     ///< album
         QString mArtist;    ///< artist
+        QString mAlbumArtist; ///< album artist (if tagged)
         int     mNumber;    ///< number on disc
         int     mYear;      ///< year
     };
