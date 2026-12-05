@@ -117,6 +117,7 @@ add_executable(netmd_wizard
     mdtitle.cpp
     settingsdlg.cpp
     statuswidget.cpp
+    donesound.cpp
     ctocmanip.cpp
     cueparser.cpp
     ctranslit.cpp
@@ -154,3 +155,7 @@ target_link_libraries(netmd_wizard
     ${THREAD}
     ${LIB_USB}
 )
+
+if (WIN32)
+    target_link_libraries(netmd_wizard winmm)
+endif()

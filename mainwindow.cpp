@@ -22,6 +22,12 @@
 #include <QJsonObject>
 #include <QSettings>
 #include <QTimer>
+#include "donesound.h"
+#include <QTextDocumentFragment>
+#include <QTextDocument>
+#include <QListWidgetItem>
+#include <QStyle>
+#include <QTime>
 #include <QFileDialog>
 #include <QDesktopServices>
 #include <QRegularExpression>
@@ -558,6 +564,25 @@ namespace {
         return ((j.find(key) != j.end()) && j[key].is_number()) ? j[key].get<int>() : def;
     }
 
+    //! normalize a codec description: SPS, SPM, LP2, LP4 (empty = unknown)
+    QString codecKind(const QString& codec, int kbps)
+    {
+        const QString c = codec.trimmed().toUpper();
+        if (c.isEmpty()) return QString();
+        if ((c == "SP") || (c == "SPS") || (c == "SP STEREO")) return "SPS";
+        if ((c == "SPM") || (c == "MONO") || (c == "SP MONO")) return "SPM";
+        if (c == "LP2") return "LP2";
+        if (c == "LP4") return "LP4";
+        if (c.startsWith("AT3") || c.startsWith("ATRAC3"))
+        {
+            if (kbps == 132) return "LP2";
+            if (kbps == 66)  return "LP4";
+            if (kbps == 105) return "LP105";
+            return "AT3";
+        }
+        return c;
+    }
+
     QString secsToText(int s)
     {
         return QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
@@ -684,7 +709,7 @@ void MainWindow::on_pushExportCSV_clicked()
             return;
         }
     }
-    QMessageBox::critical(this, tr("Error"), tr("Can't write file %1!").arg(fName));
+    logMessage(ePopUp::CRITICAL, tr("Error"), tr("Can't write file %1!").arg(fName));
 }
 
 void MainWindow::on_pushSplitDAO_clicked()
@@ -696,14 +721,14 @@ void MainWindow::on_pushSplitDAO_clicked()
 
     if (!mTocManip)
     {
-        QMessageBox::warning(this, tr("Split DAO track"), tr("Your device doesn't support TOC manipulation."));
+        logMessage(ePopUp::WARNING, tr("Split DAO track"), tr("Your device doesn't support TOC manipulation."));
         return;
     }
 
     CCDItemModel* pCD = ui->tableViewCD->myModel();
     if ((pCD == nullptr) || (pCD->rowCount() < 2))
     {
-        QMessageBox::warning(this, tr("Split DAO track"),
+        logMessage(ePopUp::WARNING, tr("Split DAO track"),
                              tr("Please load the CD (or the CUE sheet) the DAO track was made from first."));
         return;
     }
@@ -711,7 +736,7 @@ void MainWindow::on_pushSplitDAO_clicked()
     nlohmann::json md = mpMDmodel->exportJson();
     if ((md.find("tracks") == md.end()) || (md["tracks"].size() != 1))
     {
-        QMessageBox::warning(this, tr("Split DAO track"),
+        logMessage(ePopUp::WARNING, tr("Split DAO track"),
                              tr("The MD has to contain exactly one track (the DAO track) to be split."));
         return;
     }
@@ -812,7 +837,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     if (!QFile::exists(node)) node = "node";
     if (!QFile::exists(script))
     {
-        QMessageBox::warning(this, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
+        logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
         return;
     }
 
@@ -920,7 +945,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     QFile jf(mDlJobFile);
     if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
-        QMessageBox::warning(this, tr("Download tracks"), tr("Can't write %1").arg(mDlJobFile));
+        logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Can't write %1").arg(mDlJobFile));
         return;
     }
     jf.write(QByteArray::fromStdString(job.dump(2)));
@@ -1038,7 +1063,7 @@ void MainWindow::on_pushImportCSV_clicked()
     QFile f(fName);
     if (!f.open(QIODevice::ReadOnly))
     {
-        QMessageBox::critical(this, tr("Error"), tr("Can't open file %1!").arg(fName));
+        logMessage(ePopUp::CRITICAL, tr("Error"), tr("Can't open file %1!").arg(fName));
         return;
     }
 
@@ -1062,7 +1087,7 @@ void MainWindow::on_pushImportCSV_clicked()
 
     if (records.isEmpty())
     {
-        QMessageBox::warning(this, tr("Import"), tr("Empty CSV file"));
+        logMessage(ePopUp::WARNING, tr("Import"), tr("Empty CSV file"));
         return;
     }
 
@@ -1087,7 +1112,7 @@ void MainWindow::on_pushImportCSV_clicked()
 
     if (malformed)
     {
-        QMessageBox::warning(this, tr("Import"), tr("Malformed CSV file"));
+        logMessage(ePopUp::WARNING, tr("Import"), tr("Malformed CSV file"));
         return;
     }
 
@@ -1136,13 +1161,16 @@ void MainWindow::on_pushImportCSV_clicked()
         const QString curCodec = realTitle(t, "codec");   // empty = unknown
         const int curKbps      = jsonInt(t, "kbps", -1);  // -1 = unknown
 
-        // Web MiniDisc rounds up, allow some slack
-        const bool badTime  = (curSecs > 0) && (duration > 0) && (qAbs(curSecs - duration) >= 2);
-        const bool badCodec = !curCodec.isEmpty() && !codec.isEmpty()
-                              && (curCodec.compare(codec, Qt::CaseInsensitive) != 0);
-        const bool badRate  = (curKbps > 0) && !bitrate.isEmpty() && (curKbps != bitrate.toInt());
+        // lengths differ a little from disc to disc: up to 2 s is fine
+        const bool badTime  = (curSecs > 0) && (duration > 0) && (qAbs(curSecs - duration) > 2);
+        // old Web MiniDisc files say "SP", "LP2", ... instead of "SPS", "AT3" + bitrate
+        const QString csvKind = codecKind(codec, bitrate.toInt());
+        const QString curKind = codecKind(curCodec, curKbps);
+        auto isAt3 = [](const QString& k) { return k.startsWith("LP") || (k == "AT3"); };
+        const bool badCodec = !csvKind.isEmpty() && !curKind.isEmpty() && (csvKind != curKind)
+                              && !(((csvKind == "AT3") || (curKind == "AT3")) && isAt3(csvKind) && isAt3(curKind));
 
-        if (badTime || badCodec || badRate)
+        if (badTime || badCodec)
         {
             mismatching.insert(index);
             problems << tr("Track %1 \"%2\": file says %3, disc has %4")
@@ -1635,6 +1663,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 info += QString("<br><b>%1</b> %2").arg(tr("TOC edit done!")).arg("Please re-insert the minidisc in your device as soon as possible!");
             }
             delayedPopUp(ePopUp::INFORMATION, tr("Success"), info);
+            c2n::playDoneSound();
         }
     }
 }
@@ -1809,6 +1838,9 @@ void MainWindow::enableDialogItems(bool ena)
         ui->pushExportCSV->setEnabled(ena && hasDisc);
         ui->pushDownloadMD->setEnabled(ena && hasDisc && (mpDlProc == nullptr) && (mdTrackSecs(0) > 0));
         ui->pushImportCSV->setEnabled(ena && hasDisc);
+        ui->pushEraseMD->setEnabled(ena && hasDisc
+                                    && (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
+                                    && !(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK));
         ui->pushSplitDAO->setEnabled(ena && hasDisc && mTocManip);
         const bool canEject = mpNetMD->deviceConnected() && mpNetMD->canEject();
         ui->pushWriteTOC->setEnabled(ena && canEject);
@@ -1953,6 +1985,14 @@ void MainWindow::loadSettings()
     else
     {
         ui->tableViewCD->setStyleSheet(styles::CD_TAB_STYLED);
+    }
+}
+
+void MainWindow::on_pushEraseMD_clicked()
+{
+    if (!mpNetMD->busy() && mpNetMD->deviceConnected())
+    {
+        eraseDisc();
     }
 }
 
@@ -2380,19 +2420,46 @@ void MainWindow::on_pushLog_clicked()
 //! @param[in]  msg     message text
 //! @param[in]  wait    delay time in ms
 //--------------------------------------------------------------------------
-void MainWindow::delayedPopUp(ePopUp tp, const QString& caption, const QString& msg, int wait)
+void MainWindow::delayedPopUp(ePopUp tp, const QString& caption, const QString& msg, int)
 {
-    switch(tp)
+    // no more pop-ups: messages go to the session message list
+    logMessage(tp, caption, msg);
+}
+
+void MainWindow::logMessage(ePopUp tp, const QString& caption, const QString& msg)
+{
+    QString text = msg;
+    if (Qt::mightBeRichText(text))
     {
-    case ePopUp::CRITICAL:
-        QTimer::singleShot(wait, [=]()->void{QMessageBox::critical(this, caption, msg);});
-        break;
-    case ePopUp::INFORMATION:
-        QTimer::singleShot(wait, [=]()->void{QMessageBox::information(this, caption, msg);});
-        break;
-    case ePopUp::WARNING:
-        QTimer::singleShot(wait, [=]()->void{QMessageBox::warning(this, caption, msg);});
-        break;
+        text = QTextDocumentFragment::fromHtml(QString(text).replace(QChar('\n'), "<br>")).toPlainText();
+    }
+    text = text.simplified();
+
+    QStyle::StandardPixmap pix = QStyle::SP_MessageBoxInformation;
+    if (tp == ePopUp::WARNING)  pix = QStyle::SP_MessageBoxWarning;
+    if (tp == ePopUp::CRITICAL) pix = QStyle::SP_MessageBoxCritical;
+
+    auto* item = new QListWidgetItem(style()->standardIcon(pix),
+                                     QString("%1  %2: %3").arg(QTime::currentTime().toString("HH:mm"))
+                                                          .arg(caption).arg(text));
+    item->setToolTip(text);
+    if (tp == ePopUp::CRITICAL)
+    {
+        item->setForeground(QColor(198, 40, 40));
+    }
+    else if (tp == ePopUp::WARNING)
+    {
+        item->setForeground(QColor(191, 96, 0));
+    }
+
+    // newest first
+    ui->listMessages->insertItem(0, item);
+    ui->listMessages->scrollToTop();
+    qInfo().noquote() << "message:" << caption << "-" << text;
+
+    if (tp != ePopUp::INFORMATION)
+    {
+        QApplication::alert(this);
     }
 }
 

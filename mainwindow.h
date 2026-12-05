@@ -169,6 +169,9 @@ protected:
     //--------------------------------------------------------------------------
     void delayedPopUp(ePopUp tp, const QString& caption, const QString& msg, int wait = 500);
 
+    /// add a message to the session message list (newest first)
+    void logMessage(ePopUp tp, const QString& caption, const QString& msg);
+
 private slots:
     //--------------------------------------------------------------------------
     //! @brief      load settings
@@ -222,6 +225,7 @@ private slots:
     //! @brief      import MD titles from CSV (Web MiniDisc Pro format)
     //--------------------------------------------------------------------------
     void on_pushImportCSV_clicked();
+    void on_pushEraseMD_clicked();
 
     //--------------------------------------------------------------------------
     //! @brief      split an existing DAO track on MD using the CD track list
