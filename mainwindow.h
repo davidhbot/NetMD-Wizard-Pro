@@ -141,7 +141,10 @@ protected:
     //! @param[in]  json  The json
     //--------------------------------------------------------------------------
     void recreateTreeView(const QString& json);
-    
+
+    /// update REC indicator and window title from the MD model
+    void updateRecState();
+
     //--------------------------------------------------------------------------
     //! @brief      update count label
     //!
@@ -444,6 +447,11 @@ private:
 
     /// show SP Mono support
     StatusWidget   *mpPcm2Mono;
+
+    /// REC: red = disc recordable, green blinking = not recordable
+    StatusWidget   *mpRecState;
+    QTimer         *mpRecBlink = nullptr;
+    bool            mRecBlinkOn = false;
 
     /// chosen transfer mode
     TransferMode mTransferMode;

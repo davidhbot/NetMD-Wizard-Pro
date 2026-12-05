@@ -36,5 +36,6 @@
     <qresource prefix="/label">
         <file alias="green">res/green_button.png</file>
         <file alias="red">res/red_button.png</file>
+        <file alias="grey">res/grey_button.png</file>
     </qresource>
 </RCC>

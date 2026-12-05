@@ -50,7 +50,7 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
-    setWindowTitle(PROGRAM_NAME);
+    setWindowTitle(QString("%1 PRO").arg(PROGRAM_NAME));
 
     if ((mpSettings = new SettingsDlg(this)) != nullptr)
     {
@@ -139,6 +139,15 @@ MainWindow::MainWindow(QWidget *parent)
     mpTocManip  = new StatusWidget(this, ":label/red", tr("TOC"), tr("Marker for TOC manipulation"));
     mpPcm2Mono  = new StatusWidget(this, ":label/red", tr("Mono"), tr("Marker for PCM 2 Mono support"));
 
+    mpRecState  = new StatusWidget(this, ":label/grey", tr("REC"), tr("No recorder loaded"));
+    mpRecBlink  = new QTimer(this);
+    mpRecBlink->setInterval(500);
+    connect(mpRecBlink, &QTimer::timeout, this, [this]() {
+        mRecBlinkOn = !mRecBlinkOn;
+        mpRecState->setIcon(mRecBlinkOn ? ":label/green" : ":label/grey");
+    });
+
+    ui->statusbar->addPermanentWidget(mpRecState);
     ui->statusbar->addPermanentWidget(mpPcm2Mono);
     ui->statusbar->addPermanentWidget(mpTocManip);
     ui->statusbar->addPermanentWidget(mpSpUpload);
@@ -1093,21 +1102,98 @@ void MainWindow::on_pushImportCSV_clicked()
         }
     }
 
-    const int csvTracks = records.size() - 2; // header + disc row
-    if (tracks.size() != csvTracks)
-    {
-        if (QMessageBox::question(this, tr("Import"),
-                tr("The CSV file describes a disc with %1 tracks.\nThe disc inserted has %2 tracks.\nContinue importing?")
-                    .arg(csvTracks).arg(tracks.size())) != QMessageBox::Yes)
-        {
-            return;
-        }
-    }
-
     CNetMD::TitleImport imp;
     imp.mDiscTitle = realTitle(md, "title");
     QSet<QString> addedRanges;
 
+    // pass 1: check every track against the disc, then ask once
+    QStringList problems;
+    QSet<int> mismatching;     // CSV track numbers (1-based)
+    int csvTracks = 0;
+
+    for (int r = 1; r < records.size(); r++)
+    {
+        QStringList rec = records[r];
+        while (rec.size() < WMD_CSV_HEADER.size()) rec << "";
+        const int index = rec[0].trimmed().toInt();
+        if (index == 0) continue;
+        csvTracks++;
+
+        const int duration    = rec[8].trimmed().toInt();
+        const QString codec   = rec[9].trimmed();
+        const QString bitrate = rec[10].trimmed();
+        const QString csvDesc = QString("%1 %2%3").arg(secsToText(duration)).arg(codec)
+                                    .arg(bitrate.isEmpty() ? QString() : QString(" %1 kbps").arg(bitrate));
+
+        if (!tracks.contains(index - 1))
+        {
+            problems << tr("Track %1 \"%2\" (%3): not on the disc, skipped").arg(index).arg(rec[4]).arg(csvDesc);
+            continue;
+        }
+
+        const nlohmann::json& t = tracks[index - 1];
+        const int curSecs      = jsonInt(t, "secs");      // 0 = unknown
+        const QString curCodec = realTitle(t, "codec");   // empty = unknown
+        const int curKbps      = jsonInt(t, "kbps", -1);  // -1 = unknown
+
+        // Web MiniDisc rounds up, allow some slack
+        const bool badTime  = (curSecs > 0) && (duration > 0) && (qAbs(curSecs - duration) >= 2);
+        const bool badCodec = !curCodec.isEmpty() && !codec.isEmpty()
+                              && (curCodec.compare(codec, Qt::CaseInsensitive) != 0);
+        const bool badRate  = (curKbps > 0) && !bitrate.isEmpty() && (curKbps != bitrate.toInt());
+
+        if (badTime || badCodec || badRate)
+        {
+            mismatching.insert(index);
+            problems << tr("Track %1 \"%2\": file says %3, disc has %4")
+                        .arg(index).arg(rec[4]).arg(csvDesc)
+                        .arg(QString("%1 %2%3").arg(secsToText(curSecs)).arg(curCodec)
+                             .arg((curKbps > 0) ? QString(" %1 kbps").arg(curKbps) : QString()));
+        }
+    }
+
+    if ((tracks.size() != csvTracks) || !problems.isEmpty())
+    {
+        QString text;
+        if (tracks.size() != csvTracks)
+        {
+            text = tr("The CSV file describes %1 tracks, the disc has %2 tracks.").arg(csvTracks).arg(tracks.size());
+        }
+        if (!mismatching.isEmpty())
+        {
+            if (!text.isEmpty()) text += "\n";
+            text += tr("%n track(s) don't match the file (length / mode).", nullptr, mismatching.size());
+        }
+        text += "\n\n" + tr("Import the titles anyway?");
+
+        QMessageBox box(QMessageBox::Question, tr("Import"), text, QMessageBox::NoButton, this);
+        if (problems.size() <= 12)
+        {
+            box.setInformativeText(problems.join('\n'));
+        }
+        else
+        {
+            box.setInformativeText(tr("See details."));
+            box.setDetailedText(problems.join('\n'));
+        }
+        QPushButton* all  = box.addButton(tr("Import all"), QMessageBox::AcceptRole);
+        QPushButton* skip = mismatching.isEmpty() ? nullptr
+                          : box.addButton(tr("Skip mismatching tracks"), QMessageBox::AcceptRole);
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(all);
+        box.exec();
+
+        if ((box.clickedButton() != all) && ((skip == nullptr) || (box.clickedButton() != skip)))
+        {
+            return;
+        }
+        if (box.clickedButton() == all)
+        {
+            mismatching.clear();
+        }
+    }
+
+    // pass 2: build the import
     for (int r = 1; r < records.size(); r++)
     {
         QStringList rec = records[r];
@@ -1117,9 +1203,6 @@ void MainWindow::on_pushImportCSV_clicked()
         const QString gRange = QString(rec[1]).remove(' ');
         const QString grpName = rec[2];
         const QString name    = rec[4];
-        const int duration    = rec[8].trimmed().toInt();
-        const QString codec   = rec[9].trimmed();
-        const QString bitrate = rec[10].trimmed();
 
         if (index == 0)
         {
@@ -1133,25 +1216,9 @@ void MainWindow::on_pushImportCSV_clicked()
             continue;
         }
 
-        const nlohmann::json& t = tracks[index - 1];
-        const int curSecs   = jsonInt(t, "secs");
-        const QString curCodec = realTitle(t, "codec");
-        const int curKbps   = jsonInt(t, "kbps", -1);
-
-        if ((qAbs(curSecs - duration) >= 2)
-            || (curCodec.compare(codec, Qt::CaseInsensitive) != 0)
-            || (!bitrate.isEmpty() && (curKbps != bitrate.toInt())))
+        if (mismatching.contains(index))
         {
-            QString bDesc = bitrate.isEmpty() ? QString() : QString(" (%1 kbps)").arg(bitrate);
-            QString aDesc = (curKbps < 0) ? QString() : QString(" (%1 kbps)").arg(curKbps);
-            if (QMessageBox::question(this, tr("Import"),
-                    tr("The CSV file describes track %1 as a %2 %3%4 track. "
-                       "The actual track %1 is a %5 %6%7 track. Label it according to the file?")
-                        .arg(index).arg(secsToText(duration)).arg(codec).arg(bDesc)
-                        .arg(secsToText(curSecs)).arg(curCodec).arg(aDesc)) != QMessageBox::Yes)
-            {
-                continue;
-            }
+            continue;
         }
 
         if (!gRange.isEmpty() && !addedRanges.contains(gRange))
@@ -1579,10 +1646,20 @@ void MainWindow::addMDTrack(int number, const QString &title, double length)
 
     int len = qRound(length);
 
-    QString timeString = QString("%1:%2:%3")
+    QString timeString = QString("%1:%2.%3")
             .arg(len / 60, 2, 10, QChar('0'))
             .arg(len % 60, 2, 10, QChar('0'))
             .arg("00"); // fake frames
+
+    // same fields as read from the device (cnetmd.cpp), needed by
+    // CSV import / export, player and download until the MD is re-loaded
+    const QString mode = QString::fromUtf8(mTransferMode.trackMode() ? mTransferMode.trackMode() : "");
+    QString codec;
+    int kbps = -1;
+    if (mode == "SP")           { codec = "SPS"; kbps = 292; }
+    else if (mode == "SP Mono") { codec = "SPM"; kbps = 146; }
+    else if (mode == "LP2")     { codec = "AT3"; kbps = 132; }
+    else if (mode == "LP4")     { codec = "AT3"; kbps = 66;  }
 
     // get the used time (space) on disc
     time_t tUsed = qRound(length / static_cast<double>(mTransferMode.multi()));
@@ -1594,6 +1671,9 @@ void MainWindow::addMDTrack(int number, const QString &title, double length)
     trk["name"]    = t.toStdString();
     trk["bitrate"] = mTransferMode.trackMode();
     trk["time"]    = timeString.toStdString();
+    trk["secs"]    = static_cast<int>(std::ceil(length)); // rounded up like Web MiniDisc
+    trk["codec"]   = codec.toStdString();
+    if (kbps > 0) trk["kbps"] = kbps;
     mdJson["tracks"].push_back(trk);
 
     mdJson["trk_count"] = mpMDmodel->discConf()->mTrkCount + 1;
@@ -1780,6 +1860,56 @@ void MainWindow::recreateTreeView(const QString &json)
     updateFreeTimeLabel();
 
     mpMDDevice->setText(mpMDmodel->discConf()->mDevice.isEmpty() ? tr("Please re-load MD") : mpMDmodel->discConf()->mDevice);
+    updateRecState();
+}
+
+void MainWindow::updateRecState()
+{
+    const QString appName = QString("%1 PRO").arg(PROGRAM_NAME);
+    const auto* conf = (mpMDmodel != nullptr) ? mpMDmodel->discConf() : nullptr;
+
+    if ((conf == nullptr) || conf->mDevice.isEmpty())
+    {
+        setWindowTitle(appName);
+        mpRecBlink->stop();
+        mpRecState->setIcon(":label/grey");
+        mpRecState->setStatusTip(tr("No recorder loaded"));
+        return;
+    }
+
+    // recorder name first: easy to tell two app windows apart
+    setWindowTitle(QString("%1 - %2").arg(conf->mDevice).arg(appName));
+
+    QString why;
+    if (!(conf->mDiscFlags & eDiscFlags::WRITEABLE))
+    {
+        why = tr("disc not writeable (no disc or pre-recorded disc)");
+    }
+    else if (conf->mDiscFlags & eDiscFlags::WRITE_LOCK)
+    {
+        why = tr("disc write protected (check the tab on the disc)");
+    }
+    else if (conf->mFreeTime <= 0)
+    {
+        why = tr("disc full");
+    }
+
+    if (why.isEmpty())
+    {
+        mpRecBlink->stop();
+        mpRecState->setIcon(":label/red");
+        mpRecState->setStatusTip(tr("Disc is recordable"));
+    }
+    else
+    {
+        mpRecState->setStatusTip(tr("Can't record: %1").arg(why));
+        if (!mpRecBlink->isActive())
+        {
+            mRecBlinkOn = true;
+            mpRecState->setIcon(":label/green");
+            mpRecBlink->start();
+        }
+    }
 }
 
 void MainWindow::countLabel(QLabel *pLabel, MainWindow::WorkStep step, const QString &text)
