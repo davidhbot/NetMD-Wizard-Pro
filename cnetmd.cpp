@@ -234,6 +234,7 @@ void CNetMD::initNetMdDevice()
     }
     mDevName = QString::fromStdString(mpApi->getDeviceName());
     mCanEject = mpApi->deviceConnected() && mpApi->canEjectDisc();
+    mHomebrew = mpApi->deviceConnected() && mpApi->homebrewSupported();
 }
 
 //--------------------------------------------------------------------------
@@ -268,6 +269,7 @@ void CNetMD::disconnectDevice()
     mpApi->closeDevice();
     mDevName.clear();
     mCanEject = false;
+    mHomebrew = false;
 }
 
 //--------------------------------------------------------------------------

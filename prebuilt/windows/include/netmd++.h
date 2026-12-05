@@ -554,6 +554,12 @@ public:
     std::string deviceReport();
 
     //--------------------------------------------------------------------------
+    //! @brief      device firmware is known to the homebrew exploits
+    //!             (R1.x / S1.x portables: needed e.g. for track download)
+    //--------------------------------------------------------------------------
+    bool homebrewSupported();
+
+    //--------------------------------------------------------------------------
     //! @brief      eject the disc. The device writes pending changes (TOC)
     //!             to disc before ejecting.
     //!

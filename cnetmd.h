@@ -214,6 +214,9 @@ public:
     //--------------------------------------------------------------------------
     bool deviceConnected() const;
     bool canEject() const { return mCanEject; }
+
+    /// firmware known to the homebrew exploits (track download)
+    bool homebrew() const { return mHomebrew; }
     QString currentDeviceId() const { return QString::fromStdString(mpApi->getDeviceId()); }
 
     // --- playback on the device (synchronous, only while no job is running)
@@ -410,6 +413,7 @@ protected:
     /// NetMD device name
     QString mDevName;
     std::atomic_bool mCanEject{false};
+    std::atomic_bool mHomebrew{false};
 
     /// NetMD API
     netmd::netmd_pp* mpApi;

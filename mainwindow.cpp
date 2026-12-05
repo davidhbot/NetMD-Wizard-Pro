@@ -1924,7 +1924,12 @@ void MainWindow::enableDialogItems(bool ena)
         const bool hasDisc = (mpMDmodel != nullptr) && !mpMDmodel->discConf()->mDevice.isEmpty()
                              && (mpMDmodel->discConf()->mDevice != "unknown") && mpNetMD->deviceConnected();
         ui->pushExportCSV->setEnabled(ena && hasDisc);
-        ui->pushDownloadMD->setEnabled(ena && hasDisc && (mpDlProc == nullptr) && (mdTrackSecs(0) > 0));
+        const bool dlOk = hasDisc && mpNetMD->homebrew();
+        ui->pushDownloadMD->setEnabled(ena && dlOk && (mpDlProc == nullptr) && (mdTrackSecs(0) > 0));
+        ui->pushDownloadMD->setToolTip((hasDisc && !dlOk)
+            ? tr("Not possible with this recorder: track download needs a Sony portable with "
+                 "R1.x / S1.x firmware (e.g. MZ-NE810). Decks are not supported.")
+            : tr("Copy the selected tracks (or all) from the MiniDisc to FLAC files"));
         ui->pushImportCSV->setEnabled(ena && hasDisc);
         ui->pushEraseMD->setEnabled(ena && hasDisc
                                     && (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)

@@ -1465,4 +1465,17 @@ std::string CNetMdApi::deviceReport()
     return o.str();
 }
 
+//--------------------------------------------------------------------------
+//! @brief      device firmware is known to the homebrew exploits
+//--------------------------------------------------------------------------
+bool CNetMdApi::homebrewSupported()
+{
+    if (!deviceConnected())
+    {
+        return false;
+    }
+    const auto code = mpNetMd->sonyDevCode();
+    return (code >= CNetMdDev::SDI_R_START) && (code <= CNetMdDev::SDI_S_END);
+}
+
 } // ~namespace
