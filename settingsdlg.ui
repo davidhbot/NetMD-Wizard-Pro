@@ -276,6 +276,26 @@
        <string>Frutiger Aero Theme</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>Industrial (brushed steel)</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Chrome Matrix</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Mint Chrome</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Biomech</string>
+      </property>
+     </item>
     </widget>
    </item>
    <item row="11" column="0">

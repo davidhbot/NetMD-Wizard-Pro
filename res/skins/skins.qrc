@@ -1,0 +1,46 @@
+<RCC>
+    <qresource prefix="/skins/industrial">
+        <file alias="bg">industrial/bg.jpg</file>
+        <file alias="panel">industrial/panel.png</file>
+        <file alias="button">industrial/button.png</file>
+        <file alias="button_hover">industrial/button_hover.png</file>
+        <file alias="button_pressed">industrial/button_pressed.png</file>
+        <file alias="button_disabled">industrial/button_disabled.png</file>
+        <file alias="knob">industrial/knob.png</file>
+        <file alias="down">industrial/down.png</file>
+        <file alias="theme.qss">industrial/theme.qss</file>
+    </qresource>
+    <qresource prefix="/skins/matrix">
+        <file alias="bg">matrix/bg.jpg</file>
+        <file alias="panel">matrix/panel.png</file>
+        <file alias="button">matrix/button.png</file>
+        <file alias="button_hover">matrix/button_hover.png</file>
+        <file alias="button_pressed">matrix/button_pressed.png</file>
+        <file alias="button_disabled">matrix/button_disabled.png</file>
+        <file alias="knob">matrix/knob.png</file>
+        <file alias="down">matrix/down.png</file>
+        <file alias="theme.qss">matrix/theme.qss</file>
+    </qresource>
+    <qresource prefix="/skins/mint">
+        <file alias="bg">mint/bg.jpg</file>
+        <file alias="panel">mint/panel.png</file>
+        <file alias="button">mint/button.png</file>
+        <file alias="button_hover">mint/button_hover.png</file>
+        <file alias="button_pressed">mint/button_pressed.png</file>
+        <file alias="button_disabled">mint/button_disabled.png</file>
+        <file alias="knob">mint/knob.png</file>
+        <file alias="down">mint/down.png</file>
+        <file alias="theme.qss">mint/theme.qss</file>
+    </qresource>
+    <qresource prefix="/skins/biomech">
+        <file alias="bg">biomech/bg.jpg</file>
+        <file alias="panel">biomech/panel.png</file>
+        <file alias="button">biomech/button.png</file>
+        <file alias="button_hover">biomech/button_hover.png</file>
+        <file alias="button_pressed">biomech/button_pressed.png</file>
+        <file alias="button_disabled">biomech/button_disabled.png</file>
+        <file alias="knob">biomech/knob.png</file>
+        <file alias="down">biomech/down.png</file>
+        <file alias="theme.qss">biomech/theme.qss</file>
+    </qresource>
+</RCC>

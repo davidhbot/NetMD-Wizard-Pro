@@ -27,6 +27,24 @@
 #include <QFileDialog>
 #include "defines.h"
 
+
+namespace
+{
+    //! themes, in the order of the theme combo box (index 0 = standard, no style sheet)
+    struct ThemeDef { SettingsDlg::Theme theme; const char* qss; bool dark; };
+    const ThemeDef THEMES[] = {
+        {SettingsDlg::Theme::STANDARD,      "",                                  false},
+        {SettingsDlg::Theme::DARK,          ":qdarkstyle/dark/darkstyle.qss",    true },
+        {SettingsDlg::Theme::LIGHT,         ":qdarkstyle/light/lightstyle.qss",  false},
+        {SettingsDlg::Theme::AERO,          ":/aero/aero.qss",                   false},
+        {SettingsDlg::Theme::INDUSTRIAL,    ":/skins/industrial/theme.qss",      true },
+        {SettingsDlg::Theme::CHROME_MATRIX, ":/skins/matrix/theme.qss",          true },
+        {SettingsDlg::Theme::MINT_CHROME,   ":/skins/mint/theme.qss",            false},
+        {SettingsDlg::Theme::BIOMECH,       ":/skins/biomech/theme.qss",         true },
+    };
+    const int THEME_COUNT = static_cast<int>(sizeof(THEMES) / sizeof(THEMES[0]));
+}
+
 const int SettingsDlg::READ_SPEEDS[] = {1, 2, 4, 8, 12, 16};
 
 SettingsDlg::SettingsDlg(QWidget *parent) :
@@ -148,17 +166,14 @@ bool SettingsDlg::cddb() const
 //--------------------------------------------------------------------------
 SettingsDlg::Theme SettingsDlg::theme() const
 {
-    switch(ui->comboBox->currentIndex())
-    {
-    case 1:
-        return Theme::DARK;
-    case 2:
-        return Theme::LIGHT;
-    case 3:
-        return Theme::AERO;
-    default:
-        return Theme::STANDARD;
-    }
+    const int idx = ui->comboBox->currentIndex();
+    return ((idx > 0) && (idx < THEME_COUNT)) ? THEMES[idx].theme : Theme::STANDARD;
+}
+
+bool SettingsDlg::darkTheme() const
+{
+    const int idx = ui->comboBox->currentIndex();
+    return (idx > 0) && (idx < THEME_COUNT) && THEMES[idx].dark;
 }
 
 //--------------------------------------------------------------------------
@@ -207,38 +222,24 @@ QString SettingsDlg::titleSuffix() const
 
 void SettingsDlg::on_comboBox_currentIndexChanged(int index)
 {
-    QFile styleFile;
-
     if (mpWaitAni)
     {
         delete mpWaitAni;
     }
 
-    if (index == 1) // dark
-    {
-        styleFile.setFileName(":qdarkstyle/dark/darkstyle.qss");
-        mpWaitAni = new QMovie(":/dark/wait", QByteArray(), this);
-    }
-    else if (index == 2) // light
-    {
-        styleFile.setFileName(":qdarkstyle/light/lightstyle.qss");
-        mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
-    }
-    else if (index == 3) // frutiger aero
-    {
-        styleFile.setFileName(":/aero/aero.qss");
-        mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
-    }
-    else
+    const bool valid = (index > 0) && (index < THEME_COUNT);
+    mpWaitAni = new QMovie((valid && THEMES[index].dark) ? ":/dark/wait" : ":/light/wait", QByteArray(), this);
+
+    if (!valid)
     {
         qApp->setStyleSheet("");
-        mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
         return;
     }
 
+    QFile styleFile(THEMES[index].qss);
     if (!styleFile.exists())
     {
-        qWarning() << "Unable to set stylesheet, file not found!";
+        qWarning() << "Unable to set stylesheet, file not found:" << THEMES[index].qss;
     }
     else
     {

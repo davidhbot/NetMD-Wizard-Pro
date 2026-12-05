@@ -125,6 +125,7 @@ add_executable(netmd_wizard
     resources.qrc
     qdarkstyle/dark/darkstyle.qrc
     qdarkstyle/light/lightstyle.qrc
+    res/skins/skins.qrc
 )
 
 add_dependencies(netmd_wizard git_version_h)

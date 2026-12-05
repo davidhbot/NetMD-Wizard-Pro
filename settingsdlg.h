@@ -38,7 +38,11 @@ public:
         LIGHT,
         DARK,
         STANDARD,
-        AERO
+        AERO,
+        INDUSTRIAL,
+        CHROME_MATRIX,
+        MINT_CHROME,
+        BIOMECH
     };
 
     /// supported read speeds
@@ -138,6 +142,9 @@ public:
     //! @return     active theme
     //--------------------------------------------------------------------------
     Theme theme() const;
+
+    //! true if the active theme is dark (light text, dark wait animation)
+    bool darkTheme() const;
 
     //--------------------------------------------------------------------------
     //! @brief      get location of at3tool (if there)

@@ -1922,7 +1922,7 @@ void MainWindow::enableDialogItems(bool ena)
 
         ui->labAnimation->clear();
         mpWaitAni->stop();
-        mpWaitAni->setFileName((mpSettings->theme() == SettingsDlg::DARK) ? ":/dark/wait" : ":/light/wait");
+        mpWaitAni->setFileName(mpSettings->darkTheme() ? ":/dark/wait" : ":/light/wait");
         ui->labAnimation->setMovie(mpWaitAni);
         mpWaitAni->start();
     }
