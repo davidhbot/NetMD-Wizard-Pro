@@ -15,19 +15,24 @@
  * You should have received a copy of the GNU General Public License
  */
 #include "mainwindow.h"
+#include "apptabs.h"
 
 #include <QApplication>
 #include <QFile>
 #include <QDir>
 #include <QDateTime>
 #include <QtGlobal>
+#include <QMutex>
+#include <QThread>
+#include <QCoreApplication>
 #ifdef Q_OS_MAC
     #include "cdrutil.h"
 #endif // Q_OS_MAC
 #include "defines.h"
 
-const QString g_logFileName = QString("%1/cd2netmd_gui.log").arg(QDir::tempPath());
-static QFile  s_logFile(g_logFileName);
+QString g_logFileName = QString("%1/cd2netmd_gui.log").arg(QDir::tempPath());
+static QFile  s_logFile;
+static QMutex s_logMtx;   // workers of several tabs log at the same time
 c2n::LogLevel g_LogFilter = c2n::LogLevel::INFO;
 
 bool log(QtMsgType type)
@@ -59,6 +64,7 @@ void logger(QtMsgType type, const QMessageLogContext &context, const QString &ms
     if (!log(type))
         return;
 
+    QMutexLocker lck(&s_logMtx);
     QString t = QDateTime::currentDateTime().toLocalTime().toString("yyyy-MM-dd hh:mm:ss.zzz");
     QString message;
     QTextStream mss(&message);
@@ -67,6 +73,12 @@ void logger(QtMsgType type, const QMessageLogContext &context, const QString &ms
     if (context.file && context.function)
     {
         mss << context.file << ":" << context.line << "|" << context.function << "|";
+    }
+
+    // worker threads carry the name of their tab
+    if (QThread* thr = QThread::currentThread(); thr && qApp && (thr != qApp->thread()) && !thr->objectName().isEmpty())
+    {
+        mss << "[" << thr->objectName() << "] ";
     }
 
     mss << msg;
@@ -92,8 +104,13 @@ void logger(QtMsgType type, const QMessageLogContext &context, const QString &ms
         break;
     case QtFatalMsg:
         oss << t << "|FATAL|" << message << "\n";
+        oss.flush();
+        s_logFile.flush();
         abort();
     }
+    // keep the log on disk (crash / hang analysis)
+    oss.flush();
+    s_logFile.flush();
 }
 
 int main(int argc, char *argv[])
@@ -111,15 +128,20 @@ int main(int argc, char *argv[])
         // keep the log of the previous session (e.g. after a hang / kill)
         const QString prev = QString("%1/cd2netmd_gui.prev.log").arg(QDir::tempPath());
         QFile::remove(prev);
-        QFile::rename(g_logFileName, prev);
+        if (QFile::exists(g_logFileName) && !QFile::rename(g_logFileName, prev))
+        {
+            // log still open by another running instance: don't truncate it
+            g_logFileName = QString("%1/cd2netmd_gui_%2.log").arg(QDir::tempPath()).arg(QCoreApplication::applicationPid());
+        }
     }
+    s_logFile.setFileName(g_logFileName);
     s_logFile.open(QIODevice::Text | QIODevice::Truncate | QIODevice::WriteOnly);
     qInstallMessageHandler(logger);
     QApplication a(argc, argv);
     QCoreApplication::setOrganizationName("Jo2003");
     QCoreApplication::setOrganizationDomain("coujo.de");
     QCoreApplication::setApplicationName(c2n::PROGRAM_NAME);
-    MainWindow w;
+    AppTabs w;
     w.show();
     exitCode = a.exec();
     s_logFile.close();

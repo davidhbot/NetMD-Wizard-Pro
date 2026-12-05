@@ -563,6 +563,9 @@ class CNetMdDev
     //--------------------------------------------------------------------------
     bool hotplugSupported() const;
 
+    /// is the device (USB id) opened by any instance of this process?
+    static bool deviceInUse(const std::string& id);
+
     /// init marker
     bool mInitialized = false;
 

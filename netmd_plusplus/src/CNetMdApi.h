@@ -234,6 +234,12 @@ public:
     //--------------------------------------------------------------------------
     static void setLogStream(std::ostream& os);
 
+    /// log stream of the calling thread only (nullptr: common stream)
+    static void setThreadLogStream(std::ostream* os);
+
+    /// is the device (USB id) opened by any instance of this process?
+    static bool deviceInUse(const std::string& id);
+
     //--------------------------------------------------------------------------
     //! @brief      cache table of contents
     //!

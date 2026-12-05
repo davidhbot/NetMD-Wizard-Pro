@@ -22,6 +22,9 @@
 #include <QTextCodec>
 #include <iomanip>
 #include "cnetmd.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include "defines.h"
 #include "helpers.h"
 
@@ -30,13 +33,39 @@ CNetMD::CNetMD(QObject *parent)
       mpApi(nullptr), mMono(false)
 {
     mpApi = new netmd::netmd_pp;
-    mNameFLog  = QString("%1/cd2netmd_transfer_log.tmp").arg(QDir::tempPath());
+
+    // calls from the GUI thread (player, info, ...) log into one common
+    // stream; the worker thread of each instance (tab) logs into its own
+    // file, which is also read for the transfer progress
     {
-        // keep the NetMD log of the previous session
-        const QString prev = QString("%1/cd2netmd_transfer_log.prev.tmp").arg(QDir::tempPath());
-        QFile::remove(prev);
-        QFile::rename(mNameFLog, prev);
+        static std::ofstream s_common;
+        static bool s_init = false;
+        if (!s_init)
+        {
+            s_init = true;
+            const QString common = QString("%1/cd2netmd_netmd_%2.log").arg(QDir::tempPath())
+                                       .arg(QCoreApplication::applicationPid());
+            s_common.open(common.toStdString(), std::ios_base::out | std::ios_base::trunc);
+            if (s_common)
+            {
+                s_common << std::unitbuf;
+                netmd::netmd_pp::setLogStream(s_common);
+            }
+        }
+        // remove leftovers (crashed sessions) older than a week
+        QDir tmp(QDir::temp());
+        for (const auto& fi : tmp.entryInfoList({"cd2netmd_transfer_log_*.tmp", "cd2netmd_netmd_*.log",
+                                                 "cd2netmd_audio_decode_*", "netmd_wizard_download_*.json"},
+                                                QDir::Files))
+        {
+            if (fi.lastModified().daysTo(QDateTime::currentDateTime()) > 7)
+            {
+                QFile::remove(fi.absoluteFilePath());
+            }
+        }
     }
+
+    mNameFLog  = QString("%1/cd2netmd_transfer_log_%2.tmp").arg(QDir::tempPath()).arg(uniqueTempTag());
     mTReadLog.setInterval(1000);
     mTReadLog.setSingleShot(false);
     mfLog.setFileName(mNameFLog);
@@ -46,7 +75,6 @@ CNetMD::CNetMD(QObject *parent)
         qInfo() << "Log File / Stream" << mNameFLog << "created.";
         // flush every line: the log must survive a crash
         mLogStream << std::unitbuf;
-        mpApi->setLogStream(mLogStream);
     }
     else
     {
@@ -71,6 +99,8 @@ CNetMD::~CNetMD()
     {
         mLogStream.close();
     }
+    // its content went to the main log after every job
+    QFile::remove(mNameFLog);
 
     if (mpApi != nullptr)
     {
@@ -214,7 +244,8 @@ CNetMD::MDDevices CNetMD::listDevices()
     MDDevices devs;
     for (const auto& d : mpApi->listDevices())
     {
-        devs.append({QString::fromStdString(d.mId), QString::fromStdString(d.mModel), d.mOpen});
+        devs.append({QString::fromStdString(d.mId), QString::fromStdString(d.mModel), d.mOpen,
+                     !d.mOpen && netmd::netmd_pp::deviceInUse(d.mId)});
     }
     return devs;
 }
@@ -637,6 +668,8 @@ int CNetMD::doTocManip(bool devReset)
 
 void CNetMD::run()
 {
+    // this instance's library log (progress is parsed from it)
+    netmd::netmd_pp::setThreadLogStream(&mLogStream);
     try
     {
         runJob();
@@ -660,6 +693,7 @@ void CNetMD::run()
         }
         emit finished(false, -1);
     }
+    netmd::netmd_pp::setThreadLogStream(nullptr);
 }
 
 void CNetMD::runJob()
@@ -797,6 +831,7 @@ void CNetMD::procEnded(bool, int)
 
     if (!mLog.isEmpty())
     {
-        qInfo().noquote() << Qt::endl << static_cast<const char*>(mLog.toUtf8());
+        qInfo().noquote() << Qt::endl << QString("---- NetMD log %1 ----").arg(mTag) << Qt::endl
+                          << static_cast<const char*>(mLog.toUtf8());
     }
 }

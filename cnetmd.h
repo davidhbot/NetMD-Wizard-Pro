@@ -60,6 +60,7 @@ public:
         QString mId;    ///< unique id (USB bus + port path)
         QString mModel; ///< model name
         bool    mOpen;  ///< device is currently in use
+        bool    mOtherTab; ///< device is used by another tab
     };
 
     /// list of connected NetMD devices
@@ -223,6 +224,10 @@ public:
     int playerGotoTime(int track, int secs);
     int playerPosition(int& track, int& secs);
     QString deviceReport();
+
+    /// name of the workspace (tab): log prefix, thread name
+    void setTag(const QString& tag) { mTag = tag; setObjectName(tag); }
+    const QString& tag() const { return mTag; }
 
 private slots:
     //--------------------------------------------------------------------------
@@ -388,6 +393,7 @@ protected:
     
     /// log file name
     QString mNameFLog;
+    QString mTag;
     
     /// log file pointer
     std::ofstream mLogStream;

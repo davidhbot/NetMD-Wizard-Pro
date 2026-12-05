@@ -118,6 +118,7 @@ add_executable(netmd_wizard
     settingsdlg.cpp
     statuswidget.cpp
     donesound.cpp
+    apptabs.cpp
     ctocmanip.cpp
     cueparser.cpp
     ctranslit.cpp

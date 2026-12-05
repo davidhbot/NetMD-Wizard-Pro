@@ -37,6 +37,7 @@
 
 /// log configuration
 structlog LOGCFG = {true, true, DEBUG, &std::cout, {}};
+thread_local std::ostream* LOG_TLS_OUT = nullptr;
 
 namespace netmd {
 
@@ -101,6 +102,21 @@ void CNetMdApi::setLogStream(std::ostream& os)
 {
     std::unique_lock<std::mutex> lck(LOGCFG.mtxLog);
     LOGCFG.sout = &os;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      Sets the log stream for the calling thread only.
+//!
+//! @param      os    stream, nullptr -> back to the common log stream
+//--------------------------------------------------------------------------
+void CNetMdApi::setThreadLogStream(std::ostream* os)
+{
+    LOG_TLS_OUT = os;
+}
+
+bool CNetMdApi::deviceInUse(const std::string& id)
+{
+    return CNetMdDev::deviceInUse(id);
 }
 
 //--------------------------------------------------------------------------

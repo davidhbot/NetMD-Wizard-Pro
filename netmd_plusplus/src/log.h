@@ -35,6 +35,15 @@ struct structlog
 
 extern structlog LOGCFG;
 
+/// per thread log stream (nullptr: use LOGCFG.sout); lets several API
+/// instances (one worker thread each) write into their own log
+extern thread_local std::ostream* LOG_TLS_OUT;
+
+inline std::ostream& logOut()
+{
+    return (LOG_TLS_OUT != nullptr) ? *LOG_TLS_OUT : *LOGCFG.sout;
+}
+
 #ifdef __GNUC__
     constexpr std::string_view method_name(const char* s)
     {
@@ -91,7 +100,7 @@ public:
         std::unique_lock<std::mutex> lck(LOGCFG.mtxLog);
         if(opened)
         {
-            *LOGCFG.sout << std::endl;
+            logOut() << std::endl;
         }
         opened = false;
     }
@@ -102,7 +111,7 @@ public:
         std::unique_lock<std::mutex> lck(LOGCFG.mtxLog);
         if(msglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout << msg << std::flush;
+            logOut() << msg << std::flush;
             opened = true;
         }
         return *this;
@@ -289,17 +298,17 @@ public:
 
         if(LOGCFG.time && mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout << LOG::timeStamp();
+            logOut() << LOG::timeStamp();
         }
 
         if(LOGCFG.headers && mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout  << LOG::getLabel(mMsglevel) << "|";
+            logOut()  << LOG::getLabel(mMsglevel) << "|";
         }
 
         if(LOGCFG.headers && mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout << mFunc << "() --> in" << std::endl;
+            logOut() << mFunc << "() --> in" << std::endl;
         }
     }
 
@@ -308,17 +317,17 @@ public:
         std::unique_lock<std::mutex> lck(LOGCFG.mtxLog);
         if(LOGCFG.time && mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout << LOG::timeStamp();
+            logOut() << LOG::timeStamp();
         }
 
         if(LOGCFG.headers && mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout  << LOG::getLabel(mMsglevel) << "|";
+            logOut()  << LOG::getLabel(mMsglevel) << "|";
         }
 
         if(mMsglevel >= LOGCFG.level)
         {
-            *LOGCFG.sout << mFunc << "() <-- out" << std::endl;
+            logOut() << mFunc << "() <-- out" << std::endl;
         }
     }
 

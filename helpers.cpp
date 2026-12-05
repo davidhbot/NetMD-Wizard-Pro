@@ -19,6 +19,8 @@
 #include <QFileInfo>
 #include <QDateTime>
 #include <cstdlib>
+#include <atomic>
+#include <QCoreApplication>
 #include "defines.h"
 #include "mdtitle.h"
 #include "ctranslit.h"
@@ -284,4 +286,14 @@ QString tempFileName(const QString &templ)
 int randRange(int a, int b)
 {
     return a + (std::rand() % ((b + 1) - a));
+}
+
+//--------------------------------------------------------------------------
+//! @brief      unique tag for temp files of one workspace (tab)
+//!             (process id: several program instances may run at once)
+//--------------------------------------------------------------------------
+QString uniqueTempTag()
+{
+    static std::atomic_int counter{0};
+    return QString("%1-%2").arg(QCoreApplication::applicationPid()).arg(++counter);
 }

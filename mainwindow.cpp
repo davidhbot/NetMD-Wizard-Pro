@@ -23,6 +23,8 @@
 #include <QSettings>
 #include <QTimer>
 #include "donesound.h"
+#include <QStandardItemModel>
+#include <QMovie>
 #include <QProxyStyle>
 #include "git_version.h"
 #include <QDialog>
@@ -74,22 +76,31 @@ namespace
     };
 }
 
-MainWindow::MainWindow(QWidget *parent)
+int MainWindow::s_busyTabs = 0;
+
+MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *parent)
     : QMainWindow(parent), ui(new Ui::MainWindow), mpRipper(nullptr),
       mpNetMD(nullptr), mpXEnc(nullptr), mpMDmodel(nullptr),
       mpSettings(nullptr), mSpUpload(false), mTocManip(false),
       mPcm2Mono(false), mpSpUpload(nullptr), mpOtfEncode(nullptr),
       mpTocManip(nullptr), mpPcm2Mono(nullptr),
-      mTransferMode(TransferMode::TM_UNKNOWN)
+      mTransferMode(TransferMode::TM_UNKNOWN), mTag(tag)
 {
+    if (parent != nullptr)
+    {
+        // embedded in a tab, not a window of its own
+        setWindowFlags(Qt::Widget);
+    }
+    qInfo() << "new workspace" << tag;
     ui->setupUi(this);
 
     setWindowTitle(QString("%1 PRO").arg(PROGRAM_NAME));
 
-    if ((mpSettings = new SettingsDlg(this)) != nullptr)
-    {
-        connect(mpSettings, &SettingsDlg::loadingComplete, this, &MainWindow::loadSettings);
-    }
+    // one settings dialog shared by all tabs
+    mpSettings = settings;
+    connect(mpSettings, &SettingsDlg::loadingComplete, this, &MainWindow::loadSettings);
+    QTimer::singleShot(50, this, &MainWindow::loadSettings);
+    mpWaitAni = new QMovie(this);
 
     if ((mpRipper = new CJackTheRipper(this)) != nullptr)
     {
@@ -108,9 +119,30 @@ MainWindow::MainWindow(QWidget *parent)
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::transferFinished);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::netMdJobDone);
 
-        // restore the last chosen NetMD device
+        mpNetMD->setTag(mTag);
+
+        // restore the last chosen NetMD device, unless another tab uses it:
+        // then take the first free one
         QSettings set;
-        mpNetMD->selectDevice(set.value("md_device").toString());
+        mWantedDev = set.value("md_device").toString();
+        const CNetMD::MDDevices devs = mpNetMD->listDevices();
+        auto inOtherTab = [&](const QString& id) {
+            for (const auto& d : devs) if ((d.mId == id) && d.mOtherTab) return true;
+            return false;
+        };
+        if (mWantedDev.isEmpty() || inOtherTab(mWantedDev))
+        {
+            mWantedDev.clear();
+            for (const auto& d : devs)
+            {
+                if (!d.mOtherTab)
+                {
+                    mWantedDev = d.mId;
+                    break;
+                }
+            }
+        }
+        mpNetMD->selectDevice(mWantedDev);
     }
 
     if ((mpXEnc = new CXEnc(this)) != nullptr)
@@ -322,8 +354,17 @@ MainWindow::~MainWindow()
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    QSettings set;
-    set.setValue("mainwindow", geometry());
+    if (isWindow())
+    {
+        QSettings set;
+        set.setValue("mainwindow", geometry());
+    }
+    stopPlayer(true);
+    if (!mpNetMD->busy() && mpNetMD->deviceConnected())
+    {
+        // free the recorder for the other tabs
+        mpNetMD->disconnectDevice();
+    }
     QMainWindow::closeEvent(e);
 }
 
@@ -529,8 +570,7 @@ void MainWindow::fillMDDeviceList()
         return;
     }
 
-    QSettings set;
-    const QString wanted = set.value("md_device").toString();
+    const QString wanted = mWantedDev;
     const CNetMD::MDDevices devs = mpNetMD->listDevices();
     bool wantedFound = wanted.isEmpty();
 
@@ -545,7 +585,22 @@ void MainWindow::fillMDDeviceList()
         {
             text += QString("  - %1").arg(tr("connected"));
         }
-        ui->cbxMDDevice->addItem(QIcon(d.mOpen ? ":label/green" : ":label/red"), text, d.mId);
+        else if (d.mOtherTab)
+        {
+            text += QString("  - %1").arg(tr("used in another tab"));
+        }
+        ui->cbxMDDevice->addItem(QIcon(d.mOpen ? ":label/green" : (d.mOtherTab ? ":label/grey" : ":label/red")), text, d.mId);
+        if (d.mOtherTab)
+        {
+            // can't be chosen here: it belongs to the other tab
+            if (auto* m = qobject_cast<QStandardItemModel*>(ui->cbxMDDevice->model()))
+            {
+                if (QStandardItem* it = m->item(ui->cbxMDDevice->count() - 1))
+                {
+                    it->setFlags(it->flags() & ~Qt::ItemIsEnabled);
+                }
+            }
+        }
         wantedFound = wantedFound || (d.mId == wanted);
     }
 
@@ -975,7 +1030,7 @@ void MainWindow::on_pushDownloadMD_clicked()
         return;
     }
 
-    mDlJobFile = QDir::temp().filePath("netmd_wizard_download.json");
+    mDlJobFile = QDir::temp().filePath(QString("netmd_wizard_download_%1.json").arg(uniqueTempTag()));
     QFile jf(mDlJobFile);
     if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
@@ -1306,6 +1361,7 @@ void MainWindow::on_cbxMDDevice_activated(int index)
     const QString id = ui->cbxMDDevice->itemData(index).toString();
     QSettings set;
     set.setValue("md_device", id);
+    mWantedDev = id;
     mpNetMD->selectDevice(id);
 
     if (mpNetMD->deviceConnected())
@@ -1402,7 +1458,7 @@ void MainWindow::mdTitling(CMDTreeModel::ItemRole role, QString title, int no)
 void MainWindow::ripFinished()
 {
     using XEncCmd = CXEnc::XEncCmd;
-    XEncCmd xencCmd = mTransferMode.xencCmd(mpSettings->onthefly());
+    XEncCmd xencCmd = mTransferMode.xencCmd(useOtf());
     bool    noEnc   = xencCmd == XEncCmd::NONE;
 
     qInfo() << "Transfer Mode:" << static_cast<const char*>(mTransferMode) << "noEnc:" << noEnc;
@@ -1472,7 +1528,7 @@ void MainWindow::encodeFinished(bool checkBusy)
     if (!checkBusy || !mpXEnc->busy())
     {
         using XEncCmd = CXEnc::XEncCmd;
-        XEncCmd xencCmd = mTransferMode.xencCmd(mpSettings->onthefly());
+        XEncCmd xencCmd = mTransferMode.xencCmd(useOtf());
 
         if (mTransferMode.isDao())
         {
@@ -1546,7 +1602,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
         QString labText = tr("MD-Transfer");
         int dc = 0;
         using NetMDCmd = CNetMD::NetMDCmd;
-        NetMDCmd netMdCmd  = mTransferMode.netMDCmd(mpSettings->onthefly());
+        NetMDCmd netMdCmd  = mTransferMode.netMDCmd(useOtf());
 
         if (ret < 0)
         {
@@ -1606,7 +1662,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 ui->progressMDTransfer->setValue(0);
 
                 // start TOC manipulation
-                mpNetMD->start(tocData, mpSettings->devReset(), mTransferMode.isMono());
+                mpNetMD->start(tocData, useDevReset(), mTransferMode.isMono());
             }
             else if (mWorkQueue.at(0).mStep == WorkStep::ENCODED)
             {
@@ -1839,13 +1895,22 @@ void MainWindow::enableDialogItems(bool ena)
         ui->labMDTransfer->setText(tr("MD-Transfer: "));
 
         ui->labAnimation->clear();
-        ui->labAnimation->setMovie(mpSettings->waitAni());
-        mpSettings->waitAni()->start();
+        mpWaitAni->stop();
+        mpWaitAni->setFileName((mpSettings->theme() == SettingsDlg::DARK) ? ":/dark/wait" : ":/light/wait");
+        ui->labAnimation->setMovie(mpWaitAni);
+        mpWaitAni->start();
     }
     else
     {
-        mpSettings->waitAni()->stop();
+        mpWaitAni->stop();
         ui->labAnimation->clear();
+    }
+
+    // count busy tabs: settings are locked while any tab works
+    if (ena == mBusy)
+    {
+        mBusy = !ena;
+        s_busyTabs += mBusy ? 1 : -1;
     }
 
     ui->tableViewCD->setEnabled(ena);
@@ -1853,17 +1918,6 @@ void MainWindow::enableDialogItems(bool ena)
     ui->treeView->setEnabled(ena);
     ui->pushSettings->setEnabled(ena);
 
-    if (ena)
-    {
-        if ((mpMDmodel != nullptr) && mpMDmodel->discConf()->mOTFEnc)
-        {
-            mpSettings->enaDisaOtf(mpSettings->onthefly(), ena);
-        }
-    }
-    else
-    {
-        mpSettings->enaDisaOtf(mpSettings->onthefly(), ena);
-    }
     ui->pushLoadMD->setEnabled(ena);
     ui->cbxMDDevice->setEnabled(ena);
     {
@@ -2008,7 +2062,7 @@ void MainWindow::countLabel(QLabel *pLabel, MainWindow::WorkStep step, const QSt
 void MainWindow::loadSettings()
 {
     QSettings set;
-    if (set.contains("mainwindow"))
+    if (isWindow() && set.contains("mainwindow"))
     {
         setGeometry(set.value("mainwindow").toRect());
     }
@@ -2142,7 +2196,57 @@ void MainWindow::on_pushAbout_clicked()
 
 void MainWindow::on_pushSettings_clicked()
 {
+    if (s_busyTabs > 0)
+    {
+        logMessage(ePopUp::WARNING, tr("Settings"), tr("Settings are locked while a transfer runs (in any tab)."));
+        return;
+    }
+    // the dialog is shared: show what this tab's recorder supports
+    mpSettings->enaDisaOtf(mpSettings->onthefly(true), (mpMDmodel != nullptr) && mpMDmodel->discConf()->mOTFEnc);
+    mpSettings->enaDisaDevReset(mpSettings->devReset(true), mTocManip);
     mpSettings->show();
+}
+
+bool MainWindow::useOtf() const
+{
+    return mpSettings->onthefly(true) && (mpMDmodel != nullptr) && mpMDmodel->discConf()->mOTFEnc;
+}
+
+bool MainWindow::useDevReset() const
+{
+    return mpSettings->devReset(true) && mTocManip;
+}
+
+bool MainWindow::isBusy() const
+{
+    return mBusy || mpNetMD->busy() || (mpDlProc != nullptr);
+}
+
+QString MainWindow::statusText() const
+{
+    const auto* conf = (mpMDmodel != nullptr) ? mpMDmodel->discConf() : nullptr;
+    QString dev = ((conf == nullptr) || conf->mDevice.isEmpty()) ? tr("No recorder") : conf->mDevice;
+
+    if (mpDlProc != nullptr)
+    {
+        return QString("%1 - %2 %3/%4 %5%").arg(dev).arg(tr("Download")).arg(qMin(mDlDone + 1, mDlCount))
+                   .arg(mDlCount).arg(ui->progressMDTransfer->value());
+    }
+    if (!mWorkQueue.isEmpty())
+    {
+        int all = mWorkQueue.size(), done = 0;
+        for (const auto& j : mWorkQueue)
+        {
+            if (static_cast<uint8_t>(j.mStep) > static_cast<uint8_t>(WorkStep::ENCODED)) done++;
+        }
+        return QString("%1 - %2 %3/%4 %5%").arg(dev).arg(tr("Track")).arg(qMin(done + 1, all)).arg(all)
+                   .arg(ui->progressMDTransfer->value());
+    }
+    if (mBusy)
+    {
+        return QString("%1 - %2").arg(dev).arg(tr("busy"));
+    }
+    return dev;
 }
 
 void MainWindow::on_pushLoadImg_clicked()
@@ -2546,7 +2650,7 @@ void MainWindow::logMessage(ePopUp tp, const QString& caption, const QString& ms
     // newest first
     ui->listMessages->insertItem(0, item);
     ui->listMessages->scrollToTop();
-    qInfo().noquote() << "message:" << caption << "-" << text;
+    qInfo().noquote() << QString("[%1] message:").arg(mTag) << caption << "-" << text;
 
     if (tp != ePopUp::INFORMATION)
     {

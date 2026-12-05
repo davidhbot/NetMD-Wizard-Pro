@@ -28,6 +28,7 @@
  */
 
 #include "CNetMdDev.hpp"
+#include <set>
 #include "log.h"
 #include "netmd_defines.h"
 #include "netmd_utils.h"
@@ -39,6 +40,14 @@
 #include <algorithm>
 #include <chrono>
 #include <sstream>
+
+namespace
+{
+    // devices opened by any API instance of this process (USB id); an
+    // instance must not open (and reset!) a device another one is using
+    std::mutex            s_mtxInUse;
+    std::set<std::string> s_inUse;
+}
 
 namespace netmd {
 
@@ -341,6 +350,18 @@ int CNetMdDev::openDevice(libusb_device* dev, libusb_device_descriptor* desc)
             return NETMDERR_NOTREADY;
         }
 
+        {
+            std::unique_lock<std::mutex> lck(s_mtxInUse);
+            if (s_inUse.count(devId))
+            {
+                mLOG(DEBUG) << "Skipping " << cit->second.mModel << " (" << devId
+                            << "), in use by another instance";
+                return NETMDERR_NOTREADY;
+            }
+            // reserve it now: the open below resets the device
+            s_inUse.insert(devId);
+        }
+
         mLOG(DEBUG) << "Found supported device: " << cit->second.mModel << " @ " << dev << " (" << devId << ")";
         mDevice.mKnownDev = cit->second;
 
@@ -417,6 +438,9 @@ int CNetMdDev::openDevice(libusb_device* dev, libusb_device_descriptor* desc)
             mDevice = UNINIT_DEV;
             ret = NETMDERR_USB;
             mLOG(CRITICAL) << "Can't init usb device!";
+
+            std::unique_lock<std::mutex> lck(s_mtxInUse);
+            s_inUse.erase(devId);
         }
     }
 
@@ -731,6 +755,9 @@ void CNetMdDev::releaseHandle()
     {
         libusb_release_interface(mDevice.mDevHdl, 0);
         libusb_close(mDevice.mDevHdl);
+
+        std::unique_lock<std::mutex> lck(s_mtxInUse);
+        s_inUse.erase(mDevice.mId);
     }
     mDevice = UNINIT_DEV;
 }
@@ -1615,6 +1642,15 @@ void CNetMdDev::registerDeviceCallback(EvtCallback cb)
 bool CNetMdDev::hotplugSupported() const
 {
     return !!libusb_has_capability(LIBUSB_CAP_HAS_HOTPLUG);
+}
+
+//--------------------------------------------------------------------------
+//! @brief      is a device opened by any instance of this process?
+//--------------------------------------------------------------------------
+bool CNetMdDev::deviceInUse(const std::string& id)
+{
+    std::unique_lock<std::mutex> lck(s_mtxInUse);
+    return s_inUse.count(id) > 0;
 }
 
 } // namespace netmd

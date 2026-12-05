@@ -342,7 +342,7 @@ void CJackTheRipper::extractWave()
             if (ci.mConversion)
             {
                 fi.setFile(ci.mFileName);
-                ci.mWaveFileName = QString("%1/cd2netmd_audio_decode_%2.wav").arg(QDir::tempPath()).arg(fi.baseName());
+                ci.mWaveFileName = QString("%1/cd2netmd_audio_decode_%2_%3.wav").arg(QDir::tempPath()).arg(mTmpTag).arg(fi.baseName());
 
                 if (!QFile::exists(ci.mWaveFileName))
                 {

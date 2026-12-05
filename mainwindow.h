@@ -67,7 +67,18 @@ public:
     //!
     //! @param      parent  The parent
     //--------------------------------------------------------------------------
-    MainWindow(QWidget *parent = nullptr);
+    //! @param settings  settings dialog shared by all tabs
+    //! @param tag       name of this workspace (tab), used in logs
+    MainWindow(SettingsDlg* settings, const QString& tag, QWidget *parent = nullptr);
+
+    /// recorder name + progress, for the tab title
+    QString statusText() const;
+
+    /// a job (transfer, download, TOC edit ...) is running
+    bool isBusy() const;
+
+    /// workspace name
+    const QString& tag() const { return mTag; }
 
     //--------------------------------------------------------------------------
     //! @brief      Destroys the object.
@@ -461,4 +472,20 @@ private:
 
     /// chosen transfer mode
     TransferMode mTransferMode;
+
+    /// workspace (tab) name
+    QString mTag;
+
+    /// NetMD device chosen in this tab ("" = first free)
+    QString mWantedDev;
+
+    /// this tab is working / number of working tabs
+    bool mBusy = false;
+    static int s_busyTabs;
+
+    /// own wait animation (the settings one is shared)
+    QMovie* mpWaitAni = nullptr;
+
+    bool useOtf() const;
+    bool useDevReset() const;
 };

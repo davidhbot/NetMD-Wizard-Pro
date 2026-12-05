@@ -34,6 +34,7 @@
 #include "ccddb.h"
 #include "audio.h"
 #include "settingsdlg.h"
+#include "helpers.h"
 
 class CCopyShopThread;
 
@@ -254,6 +255,7 @@ private:
     QString mFlacFName;
     c2n::AudioTracks mAudioTracks;
     QString mDevInfo;
+    QString mTmpTag = uniqueTempTag(); ///< unique part of temp file names
 #ifdef Q_OS_MAC
     CDRUtil* mpDrUtil;
 #endif

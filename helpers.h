@@ -79,6 +79,9 @@ uint64_t arrayToUint(const char start[], int sz);
 //--------------------------------------------------------------------------
 QString tempFileName(const QString& templ);
 
+//! unique tag for temp files of one workspace (tab): "<pid>-<n>"
+QString uniqueTempTag();
+
 //--------------------------------------------------------------------------
 //! @brief      create a pseudo random number in range a ... b
 //!
