@@ -88,55 +88,66 @@ int CMDiscHeader::fromString(const std::string& header)
     }
     else
     {
-        // we all love them: Regular Expressions!
-        std::regex pattern(R"(([0-9-]+);([^/]*)//)", std::regex_constants::extended);
-        auto start = std::sregex_iterator(header.begin(), header.end(), pattern);
-        auto end   = std::sregex_iterator();
-
-        if (std::distance(start, end))
+        try
         {
-            Group                  group;
-            std::string::size_type dash;
-            std::smatch            match;
-            std::string            numb;
+            // we all love them: Regular Expressions!
+            std::regex pattern(R"(([0-9-]+);([^/]*)//)", std::regex_constants::extended);
+            auto start = std::sregex_iterator(header.begin(), header.end(), pattern);
+            auto end   = std::sregex_iterator();
 
-            for (auto m = start; m != end; m++)
+            if (std::distance(start, end))
             {
-                match = *m;
-                numb  = match[GROUP_TRACKS].str();
+                Group                  group;
+                std::string::size_type dash;
+                std::smatch            match;
+                std::string            numb;
 
-                // 0 -> whole match
-                // 1 -> track(s)
-                // 2 -> group title
-                if (numb == "0")
+                for (auto m = start; m != end; m++)
                 {
-                    // disc title ...
-                    mGroups[0].mName = match[GROUP_NAME].str();
-                }
-                else
-                {
-                    group.mFirst = -1;
-                    group.mLast  = -1;
-                    group.mName  = match[GROUP_NAME].str();
+                    match = *m;
+                    numb  = match[GROUP_TRACKS].str();
 
-                    if ((dash = numb.find('-')) != std::string::npos)
+                    // 0 -> whole match
+                    // 1 -> track(s)
+                    // 2 -> group title
+                    if (numb == "0")
                     {
-                        group.mFirst = atoi(numb.substr(0, dash).c_str());
-                        group.mLast  = atoi(numb.substr(dash + 1).c_str());
+                        // disc title ...
+                        mGroups[0].mName = match[GROUP_NAME].str();
                     }
                     else
                     {
-                        group.mFirst = atoi(numb.c_str());
-                    }
+                        group.mFirst = -1;
+                        group.mLast  = -1;
+                        group.mName  = match[GROUP_NAME].str();
 
-                    // don't add unused groups!
-                    if (group.mFirst != -1)
-                    {
-                        group.mGid = mGroupId++;
-                        mGroups.push_back(group);
+                        if ((dash = numb.find('-')) != std::string::npos)
+                        {
+                            group.mFirst = atoi(numb.substr(0, dash).c_str());
+                            group.mLast  = atoi(numb.substr(dash + 1).c_str());
+                        }
+                        else
+                        {
+                            group.mFirst = atoi(numb.c_str());
+                        }
+
+                        // don't add unused groups!
+                        if (group.mFirst != -1)
+                        {
+                            group.mGid = mGroupId++;
+                            mGroups.push_back(group);
+                        }
                     }
                 }
             }
+        }
+        catch (const std::exception& e)
+        {
+            // never let a garbled header take the application down
+            mLOG(CRITICAL) << "Can't parse disc header: " << e.what();
+            mGroups.clear();
+            mGroupId = 0;
+            mGroups.push_back({mGroupId++, 0, -1, ""});
         }
     }
 

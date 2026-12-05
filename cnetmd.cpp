@@ -44,6 +44,8 @@ CNetMD::CNetMD(QObject *parent)
     if ((mLogStream = std::ofstream(mNameFLog.toStdString(), std::ios_base::out | std::ios_base::trunc)))
     {
         qInfo() << "Log File / Stream" << mNameFLog << "created.";
+        // flush every line: the log must survive a crash
+        mLogStream << std::unitbuf;
         mpApi->setLogStream(mLogStream);
     }
     else
@@ -621,6 +623,33 @@ int CNetMD::doTocManip(bool devReset)
 }
 
 void CNetMD::run()
+{
+    try
+    {
+        runJob();
+    }
+    catch (const std::exception& e)
+    {
+        // an unexpected answer of the recorder must not kill the application
+        qCritical() << "NetMD job" << static_cast<int>(mCurrJob.mCmd) << "aborted, exception:" << e.what();
+        if (mCurrJob.mCmd == NetMDCmd::DISCINFO)
+        {
+            emit jsonOut(EMPTY_JSON_RESP);
+        }
+        emit finished(false, -1);
+    }
+    catch (...)
+    {
+        qCritical() << "NetMD job" << static_cast<int>(mCurrJob.mCmd) << "aborted, unknown exception";
+        if (mCurrJob.mCmd == NetMDCmd::DISCINFO)
+        {
+            emit jsonOut(EMPTY_JSON_RESP);
+        }
+        emit finished(false, -1);
+    }
+}
+
+void CNetMD::runJob()
 {
     int ret = 0;
 

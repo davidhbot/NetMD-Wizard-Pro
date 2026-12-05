@@ -446,6 +446,9 @@ int CNetMdApi::trackTime(int trackNo, TrackTime& trackTime)
 //--------------------------------------------------------------------------
 int CNetMdApi::rawDiscHeader(std::string& header)
 {
+    // the title area of the UTOC is much smaller, anything bigger is garbage
+    static constexpr uint16_t MAX_DISC_HEADER_SZ = 8192;
+
     header.clear();
 
     int ret;
@@ -464,15 +467,30 @@ int CNetMdApi::rawDiscHeader(std::string& header)
 
         if (formatQuery(format, {{remaining}, {read}}, request) == 19)
         {
-            if ((mpNetMd->exchange(request.get(), 19, &response) > 0) && (response != nullptr))
+            const int len = mpNetMd->exchange(request.get(), 19, &response);
+            if ((len > 0) && (response != nullptr))
             {
+                // check every reply: a recorder that is still reading the
+                // disc (just inserted) may send short / odd answers
                 if (remaining == 0)
                 {
                     // first answer
+                    if (len < 25)
+                    {
+                        mLOG(CRITICAL) << "Disc header reply too short: " << len;
+                        return NETMDERR_PARAM;
+                    }
                     total   = fromBigEndian(*reinterpret_cast<uint16_t*>(&response[23]));
                     chunkSz = fromBigEndian(*reinterpret_cast<uint16_t*>(&response[15])) - 6;
 
                     mLOG(DEBUG) << "Total size: " << total << ", chunk size: " << chunkSz;
+
+                    if ((total > MAX_DISC_HEADER_SZ) || (chunkSz > total) || ((25 + chunkSz) > len))
+                    {
+                        mLOG(CRITICAL) << "Invalid disc header reply, total: " << total
+                                       << ", chunk: " << chunkSz << ", length: " << len;
+                        return NETMDERR_PARAM;
+                    }
 
                     for(uint16_t i = 25; i < (25 + chunkSz); i++)
                     {
@@ -481,7 +499,19 @@ int CNetMdApi::rawDiscHeader(std::string& header)
                 }
                 else
                 {
+                    if (len < 19)
+                    {
+                        mLOG(CRITICAL) << "Disc header reply too short: " << len;
+                        return NETMDERR_PARAM;
+                    }
                     chunkSz = fromBigEndian(*reinterpret_cast<uint16_t*>(&response[15]));
+
+                    if ((chunkSz == 0) || (chunkSz > remaining) || ((19 + chunkSz) > len))
+                    {
+                        mLOG(CRITICAL) << "Invalid disc header chunk: " << chunkSz
+                                       << ", remaining: " << remaining << ", length: " << len;
+                        return NETMDERR_PARAM;
+                    }
 
                     for(uint16_t i = 19; i < (19 + chunkSz); i++)
                     {

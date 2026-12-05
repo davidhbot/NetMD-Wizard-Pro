@@ -177,6 +177,9 @@ public:
     //--------------------------------------------------------------------------
     void run() override;
 
+    /// the job itself (run() catches its exceptions)
+    void runJob();
+
     //--------------------------------------------------------------------------
     //! @brief      is thread running
     //!
