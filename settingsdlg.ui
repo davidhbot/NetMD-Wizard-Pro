@@ -271,6 +271,11 @@
        <string>Light Theme</string>
       </property>
      </item>
+     <item>
+      <property name="text">
+       <string>Frutiger Aero Theme</string>
+      </property>
+     </item>
     </widget>
    </item>
    <item row="11" column="0">

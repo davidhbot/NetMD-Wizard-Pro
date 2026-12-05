@@ -53,6 +53,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QJsonArray>
+#include <QMouseEvent>
+#include <QStyleOptionSlider>
 #include "cueparser.h"
 #include "helpers.h"
 
@@ -60,18 +62,41 @@ using namespace c2n;
 
 namespace
 {
-    //! slider style: left click sets the value where clicked
-    class JumpSliderStyle : public QProxyStyle
+    //! slider filter: a left click on the groove jumps there (not only a page step).
+    //! An event filter (not a QStyle) so that style sheets / themes still apply.
+    class JumpSliderFilter : public QObject
     {
     public:
-        int styleHint(StyleHint hint, const QStyleOption* opt = nullptr,
-                      const QWidget* w = nullptr, QStyleHintReturn* ret = nullptr) const override
+        using QObject::QObject;
+        bool eventFilter(QObject* o, QEvent* e) override
         {
-            if (hint == QStyle::SH_Slider_AbsoluteSetButtons)
+            if (e->type() == QEvent::MouseButtonPress)
             {
-                return Qt::LeftButton;
+                auto* sl = qobject_cast<QSlider*>(o);
+                auto* me = static_cast<QMouseEvent*>(e);
+                if (sl && (me->button() == Qt::LeftButton))
+                {
+                    QStyleOptionSlider opt;
+                    opt.initFrom(sl);
+                    opt.orientation    = sl->orientation();
+                    opt.minimum        = sl->minimum();
+                    opt.maximum        = sl->maximum();
+                    opt.sliderPosition = sl->sliderPosition();
+                    opt.sliderValue    = sl->value();
+                    opt.upsideDown     = sl->invertedAppearance();
+                    const QRect handle = sl->style()->subControlRect(QStyle::CC_Slider, &opt,
+                                                                     QStyle::SC_SliderHandle, sl);
+                    if (!handle.contains(me->pos()))
+                    {
+                        // move the handle under the cursor, the normal press then grabs it
+                        const int len = sl->width() - handle.width();
+                        const int pos = me->pos().x() - handle.width() / 2;
+                        sl->setSliderPosition(QStyle::sliderValueFromPosition(sl->minimum(), sl->maximum(),
+                                                                              pos, len, opt.upsideDown));
+                    }
+                }
             }
-            return QProxyStyle::styleHint(hint, opt, w, ret);
+            return QObject::eventFilter(o, e);
         }
     };
 }
@@ -160,9 +185,7 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
     // MD player
     {
         // a click anywhere on the time line jumps there (not only page steps)
-        auto* jump = new JumpSliderStyle();
-        jump->setParent(ui->sliderPlayPos);
-        ui->sliderPlayPos->setStyle(jump);
+        ui->sliderPlayPos->installEventFilter(new JumpSliderFilter(ui->sliderPlayPos));
     }
     mpPlayTimer = new QTimer(this);
     mpPlayTimer->setInterval(700);
@@ -368,6 +391,18 @@ void MainWindow::closeEvent(QCloseEvent *e)
     QMainWindow::closeEvent(e);
 }
 
+
+//! style sheet of the CD table for a theme
+static const char* cdTabStyle(SettingsDlg::Theme t)
+{
+    switch (t)
+    {
+    case SettingsDlg::Theme::STANDARD: return styles::CD_TAB_STD;
+    case SettingsDlg::Theme::AERO:     return styles::CD_TAB_AERO;
+    default:                           return styles::CD_TAB_STYLED;
+    }
+}
+
 //--------------------------------------------------------------------------
 //! @brief      something changed
 //!
@@ -377,16 +412,7 @@ void MainWindow::changeEvent(QEvent *e)
 {
     if (e->type() == QEvent::StyleChange)
     {
-        QString style;
-        if (mpSettings->theme() == SettingsDlg::Theme::STANDARD)
-        {
-            style = styles::CD_TAB_STD;
-        }
-        else
-        {
-            style = styles::CD_TAB_STYLED;
-        }
-        ui->tableViewCD->setStyleSheet(style);
+        ui->tableViewCD->setStyleSheet(cdTabStyle(mpSettings->theme()));
     }
     QMainWindow::changeEvent(e);
 }
@@ -2072,14 +2098,7 @@ void MainWindow::loadSettings()
         setGeometry(set.value("mainwindow").toRect());
     }
 
-    if (mpSettings->theme() == SettingsDlg::Theme::STANDARD)
-    {
-        ui->tableViewCD->setStyleSheet(styles::CD_TAB_STD);
-    }
-    else
-    {
-        ui->tableViewCD->setStyleSheet(styles::CD_TAB_STYLED);
-    }
+    ui->tableViewCD->setStyleSheet(cdTabStyle(mpSettings->theme()));
 }
 
 void MainWindow::on_pushClearCD_clicked()

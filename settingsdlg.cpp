@@ -154,6 +154,8 @@ SettingsDlg::Theme SettingsDlg::theme() const
         return Theme::DARK;
     case 2:
         return Theme::LIGHT;
+    case 3:
+        return Theme::AERO;
     default:
         return Theme::STANDARD;
     }
@@ -220,6 +222,11 @@ void SettingsDlg::on_comboBox_currentIndexChanged(int index)
     else if (index == 2) // light
     {
         styleFile.setFileName(":qdarkstyle/light/lightstyle.qss");
+        mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
+    }
+    else if (index == 3) // frutiger aero
+    {
+        styleFile.setFileName(":/aero/aero.qss");
         mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
     }
     else

@@ -11,6 +11,7 @@
 AppTabs::AppTabs(QWidget* parent)
     : QMainWindow(parent)
 {
+    setObjectName("appTabs");   // the Aero theme paints its background here
     // one settings dialog for all tabs (settings are common)
     mpSettings = new SettingsDlg(this);
 

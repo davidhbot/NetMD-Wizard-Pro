@@ -37,7 +37,8 @@ public:
     enum Theme {
         LIGHT,
         DARK,
-        STANDARD
+        STANDARD,
+        AERO
     };
 
     /// supported read speeds

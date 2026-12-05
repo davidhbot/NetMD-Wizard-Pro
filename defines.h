@@ -169,4 +169,12 @@ constexpr const char* CD_TAB_STYLED = R"(#tableViewCD {
     background-image: url(:/view/dnd);
     background-attachment: fixed;
 })";
+
+constexpr const char* CD_TAB_AERO = R"(#tableViewCD {
+    background-repeat: no-repeat;
+    background-position: center fixed;
+    background-image: url(:/view/dnd);
+    background-attachment: fixed;
+    background-color: rgba(255,255,255,155);
+})";
 }

@@ -1,4 +1,9 @@
 <RCC>
+    <qresource prefix="/aero">
+        <file alias="aero.qss">res/aero/aero.qss</file>
+        <file alias="bg">res/aero/aero_bg.jpg</file>
+        <file alias="down">res/aero/aero_down.png</file>
+    </qresource>
     <qresource prefix="/view">
         <file alias="folder">res/folder.png</file>
         <file alias="audio">res/wave.png</file>
