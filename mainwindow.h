@@ -226,6 +226,7 @@ private slots:
     //--------------------------------------------------------------------------
     void on_pushImportCSV_clicked();
     void on_pushEraseMD_clicked();
+    void on_pushClearCD_clicked();
 
     //--------------------------------------------------------------------------
     //! @brief      split an existing DAO track on MD using the CD track list
@@ -355,6 +356,7 @@ private slots:
     void on_pushHelp_clicked();
 
     void on_pushLog_clicked();
+    void on_pushDevInfo_clicked();
 
     //--------------------------------------------------------------------------
     //! @brief      transfer mode changed

@@ -549,6 +549,11 @@ public:
     bool canEjectDisc();
 
     //--------------------------------------------------------------------------
+    //! @brief      report everything known about device and disc (text)
+    //--------------------------------------------------------------------------
+    std::string deviceReport();
+
+    //--------------------------------------------------------------------------
     //! @brief      eject the disc. The device writes pending changes (TOC)
     //!             to disc before ejecting.
     //!

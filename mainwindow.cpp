@@ -23,6 +23,16 @@
 #include <QSettings>
 #include <QTimer>
 #include "donesound.h"
+#include <QProxyStyle>
+#include "git_version.h"
+#include <QDialog>
+#include <QVBoxLayout>
+#include <QPlainTextEdit>
+#include <QFontDatabase>
+#include <QDialogButtonBox>
+#include <QClipboard>
+#include <QDateTime>
+#include <QPushButton>
 #include <QTextDocumentFragment>
 #include <QTextDocument>
 #include <QListWidgetItem>
@@ -45,6 +55,24 @@
 #include "helpers.h"
 
 using namespace c2n;
+
+namespace
+{
+    //! slider style: left click sets the value where clicked
+    class JumpSliderStyle : public QProxyStyle
+    {
+    public:
+        int styleHint(StyleHint hint, const QStyleOption* opt = nullptr,
+                      const QWidget* w = nullptr, QStyleHintReturn* ret = nullptr) const override
+        {
+            if (hint == QStyle::SH_Slider_AbsoluteSetButtons)
+            {
+                return Qt::LeftButton;
+            }
+            return QProxyStyle::styleHint(hint, opt, w, ret);
+        }
+    };
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), ui(new Ui::MainWindow), mpRipper(nullptr),
@@ -98,6 +126,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->treeView, &CMDTreeView::playTrack, this, &MainWindow::playMDTrack);
 
     // MD player
+    {
+        // a click anywhere on the time line jumps there (not only page steps)
+        auto* jump = new JumpSliderStyle();
+        jump->setParent(ui->sliderPlayPos);
+        ui->sliderPlayPos->setStyle(jump);
+    }
     mpPlayTimer = new QTimer(this);
     mpPlayTimer->setInterval(700);
     connect(mpPlayTimer, &QTimer::timeout, this, &MainWindow::pollPlayPos);
@@ -1850,6 +1884,7 @@ void MainWindow::enableDialogItems(bool ena)
     }
     ui->pushDisconnectMD->setEnabled(ena && mpNetMD->deviceConnected());
     ui->pushInitCD->setEnabled(ena);
+    ui->pushClearCD->setEnabled(ena);
     ui->pushLoadImg->setEnabled(ena);
     ui->cbxTranferMode->setEnabled(ena);
     if (ena)
@@ -1961,10 +1996,10 @@ void MainWindow::countLabel(QLabel *pLabel, MainWindow::WorkStep step, const QSt
     {
         all = 1;
     }
-    else if (mTransferMode.tocManip() && (step == MainWindow::WorkStep::ENCODED))
-    {
-        all = 1;
-    }
+    // DAO + TOC edit: one MD write is split into all tracks by the TOC edit,
+    // so the MD counter runs against all tracks (it showed "8/1" at the end)
+
+    count = qMin(count, all);
 
     pLabel->clear();
     pLabel->setText(tr("%1: %2/%3").arg(text).arg(count).arg(all));
@@ -1986,6 +2021,18 @@ void MainWindow::loadSettings()
     {
         ui->tableViewCD->setStyleSheet(styles::CD_TAB_STYLED);
     }
+}
+
+void MainWindow::on_pushClearCD_clicked()
+{
+    catchCDDBEntry(c2n::AudioTracks());
+    ui->lineCDTitle->clear();
+    ui->labCDTime->clear();
+    mDropArtists.clear();
+    mDropAlbums.clear();
+    mLastAutoTitle.clear();
+    mpRipper->setDeviceInfo("");
+    mpCDDevice->setText(tr("Please re-load CD"));
 }
 
 void MainWindow::on_pushEraseMD_clicked()
@@ -2410,6 +2457,50 @@ void MainWindow::on_pushHelp_clicked()
 void MainWindow::on_pushLog_clicked()
 {
     QDesktopServices::openUrl(QUrl(QString("file:///%1").arg(g_logFileName)));
+}
+
+void MainWindow::on_pushDevInfo_clicked()
+{
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QString report = QString("%1 PRO %2\n%3\n\n").arg(PROGRAM_NAME).arg(GIT_VERSION)
+                     .arg(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss"));
+
+    report += "[NetMD devices on USB]\n";
+    for (const auto& d : mpNetMD->listDevices())
+    {
+        report += QString("%1  [USB %2]%3\n").arg(d.mModel).arg(d.mId).arg(d.mOpen ? "  <- in use" : "");
+    }
+    report += "\n" + mpNetMD->deviceReport();
+    QApplication::restoreOverrideCursor();
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Recorder Info"));
+    dlg.resize(760, 640);
+    auto* lay  = new QVBoxLayout(&dlg);
+    auto* text = new QPlainTextEdit(&dlg);
+    text->setReadOnly(true);
+    text->setLineWrapMode(QPlainTextEdit::NoWrap);
+    text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    text->setPlainText(report);
+    lay->addWidget(text);
+
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    QPushButton* copy = btns->addButton(tr("Copy"), QDialogButtonBox::ActionRole);
+    QPushButton* save = btns->addButton(tr("Save..."), QDialogButtonBox::ActionRole);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    connect(copy, &QPushButton::clicked, &dlg, [report]() { QApplication::clipboard()->setText(report); });
+    connect(save, &QPushButton::clicked, &dlg, [this, report, &dlg]() {
+        QString fName = QFileDialog::getSaveFileName(&dlg, tr("Save recorder info"),
+                            QDir::homePath() + "/recorder_info.txt", tr("Text files (*.txt)"));
+        QFile f(fName);
+        if (!fName.isEmpty() && f.open(QIODevice::WriteOnly | QIODevice::Text))
+        {
+            f.write(report.toUtf8());
+            statusBar()->showMessage(tr("Recorder info saved to %1").arg(fName), 5000);
+        }
+    });
+    lay->addWidget(btns);
+    dlg.exec();
 }
 
 //--------------------------------------------------------------------------

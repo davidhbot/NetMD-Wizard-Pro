@@ -133,3 +133,24 @@ d.ellipse(p(70, 66, 114, 110), fill=(142, 22, 22, 255))
 d.line(p(80, 76, 104, 100), fill=cross, width=7 * S)
 d.line(p(104, 76, 80, 100), fill=cross, width=7 * S)
 save(img, "erase.png")
+
+# --- recorder info: slate tile, white recorder body with a disc slot + "i" badge
+img = canvas(); d = ImageDraw.Draw(img)
+tile(d, (84, 110, 122, 255), (55, 71, 79, 255))
+d.rounded_rectangle(p(16, 34, 100, 94), radius=8 * S, fill=WHITE)
+d.rectangle(p(26, 46, 74, 52), fill=(84, 110, 122, 255))
+d.ellipse(p(28, 62, 50, 84), fill=(84, 110, 122, 255))
+d.ellipse(p(70, 66, 118, 114), fill=(30, 136, 229, 255))
+d.ellipse(p(90, 74, 98, 82), fill=WHITE)
+d.rounded_rectangle(p(90, 86, 98, 106), radius=2 * S, fill=WHITE)
+save(img, "devinfo.png")
+
+# --- clear list: grey tile, white list lines + red cross
+img = canvas(); d = ImageDraw.Draw(img)
+tile(d, (117, 117, 117, 255), (80, 80, 80, 255))
+for y in (30, 50, 70, 90):
+    d.rounded_rectangle(p(20, y, 84, y + 10), radius=3 * S, fill=WHITE)
+d.ellipse(p(66, 64, 116, 114), fill=(229, 57, 53, 255))
+d.line(p(80, 78, 102, 100), fill=WHITE, width=7 * S)
+d.line(p(102, 78, 80, 100), fill=WHITE, width=7 * S)
+save(img, "clearlist.png")

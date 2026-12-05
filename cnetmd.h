@@ -222,6 +222,7 @@ public:
     int playerGotoTrack(int track);
     int playerGotoTime(int track, int secs);
     int playerPosition(int& track, int& secs);
+    QString deviceReport();
 
 private slots:
     //--------------------------------------------------------------------------

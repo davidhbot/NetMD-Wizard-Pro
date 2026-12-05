@@ -1290,4 +1290,163 @@ void CNetMdApi::registerForHotplugEvents(EvtCallback cb)
     mHotplugCallback = cb;
 }
 
+//--------------------------------------------------------------------------
+//! @brief      everything we can tell about the connected recorder / disc
+//!
+//! @return     human readable report (one "key: value" per line)
+//--------------------------------------------------------------------------
+std::string CNetMdApi::deviceReport()
+{
+    std::ostringstream o;
+    auto yn = [](bool b) { return b ? "yes" : "no"; };
+    auto tm = [](const NetMdTime& t) {
+        std::ostringstream s;
+        s << t.hour << ":" << std::setw(2) << std::setfill('0') << static_cast<int>(t.minute)
+          << ":" << std::setw(2) << std::setfill('0') << static_cast<int>(t.second)
+          << "." << std::setw(3) << std::setfill('0') << static_cast<int>(t.frame);
+        return s.str();
+    };
+
+    if (!deviceConnected())
+    {
+        return "No NetMD device connected.\n";
+    }
+
+    const auto& d = mpNetMd->mDevice;
+
+    o << "[Device]\n";
+    o << "Model (known device list): " << (d.mKnownDev.mModel ? d.mKnownDev.mModel : "?") << "\n";
+    o << "USB product name: " << d.mName << "\n";
+    o << "USB id (bus-port path): " << d.mId << "\n";
+    o << "USB vendor:product: " << std::hex << std::setw(4) << std::setfill('0') << d.mKnownDev.mVendorID
+      << ":" << std::setw(4) << std::setfill('0') << d.mKnownDev.mDeviceID << std::dec << "\n";
+
+    if (d.mDevPtr != nullptr)
+    {
+        libusb_device_descriptor desc;
+        if (libusb_get_device_descriptor(d.mDevPtr, &desc) == 0)
+        {
+            o << "USB version (bcdUSB): " << std::hex << (desc.bcdUSB >> 8) << "." << std::setw(2)
+              << std::setfill('0') << (desc.bcdUSB & 0xff) << std::dec << "\n";
+            o << "Device release (bcdDevice): " << std::hex << (desc.bcdDevice >> 8) << "." << std::setw(2)
+              << std::setfill('0') << (desc.bcdDevice & 0xff) << std::dec << "\n";
+            o << "USB class / subclass / protocol: " << static_cast<int>(desc.bDeviceClass) << " / "
+              << static_cast<int>(desc.bDeviceSubClass) << " / " << static_cast<int>(desc.bDeviceProtocol) << "\n";
+            o << "Max packet size (EP0): " << static_cast<int>(desc.bMaxPacketSize0) << "\n";
+            o << "Configurations: " << static_cast<int>(desc.bNumConfigurations) << "\n";
+
+            if (d.mDevHdl != nullptr)
+            {
+                unsigned char buf[256];
+                const struct { uint8_t idx; const char* name; } strs[] = {
+                    {desc.iManufacturer, "Manufacturer string"},
+                    {desc.iProduct, "Product string"},
+                    {desc.iSerialNumber, "Serial number string"}};
+                for (const auto& s : strs)
+                {
+                    if (s.idx == 0)
+                    {
+                        o << s.name << ": (none)\n";
+                    }
+                    else if (libusb_get_string_descriptor_ascii(d.mDevHdl, s.idx, buf, sizeof(buf)) > 0)
+                    {
+                        o << s.name << ": " << reinterpret_cast<char*>(buf) << "\n";
+                    }
+                }
+            }
+        }
+        o << "USB bus / address / speed: " << static_cast<int>(libusb_get_bus_number(d.mDevPtr)) << " / "
+          << static_cast<int>(libusb_get_device_address(d.mDevPtr)) << " / ";
+        switch (libusb_get_device_speed(d.mDevPtr))
+        {
+        case LIBUSB_SPEED_LOW:   o << "low (1.5 Mbit/s)";   break;
+        case LIBUSB_SPEED_FULL:  o << "full (12 Mbit/s)";   break;
+        case LIBUSB_SPEED_HIGH:  o << "high (480 Mbit/s)";  break;
+        case LIBUSB_SPEED_SUPER: o << "super (5 Gbit/s)";   break;
+        default:                 o << "unknown";            break;
+        }
+        o << "\n";
+    }
+
+    o << "Firmware (Sony device code): " << d.mDevInfo << "\n";
+    o << "Factory mode active: " << yn(d.mFactoryMode) << "\n";
+
+    o << "\n[Capabilities]\n";
+    o << "Maybe patchable (homebrew): " << yn(d.mKnownDev.mPatchAble) << "\n";
+    o << "On-the-fly LP encoding (device list): " << yn(d.mKnownDev.mOtfEncode) << "\n";
+    o << "SP upload (PC -> MD in SP): " << yn(spUploadSupported()) << "\n";
+    o << "On-the-fly encoding: " << yn(otfEncodeSupported()) << "\n";
+    o << "TOC manipulation: " << yn(tocManipSupported()) << "\n";
+    o << "PCM to mono: " << yn(pcm2MonoSupported()) << "\n";
+    o << "Native mono upload: " << yn(nativeMonoUploadSupported()) << "\n";
+    o << "PCM speed-up: " << yn(pcmSpeedupSupported()) << "\n";
+    o << "Eject over USB: " << yn(canEjectDisc()) << "\n";
+
+    o << "\n[Disc]\n";
+    const int flags = discFlags();
+    if (flags < 0)
+    {
+        o << "Disc flags: error " << flags << " (no disc?)\n";
+    }
+    else
+    {
+        o << "Disc flags: 0x" << std::hex << std::setw(2) << std::setfill('0') << flags << std::dec
+          << "  (writeable: " << yn(flags & (1 << 4)) << ", write protected: " << yn(flags & (1 << 6)) << ")\n";
+    }
+
+    DiscCapacity cap;
+    if (discCapacity(cap) == NETMDERR_NO_ERROR)
+    {
+        o << "Recorded: " << tm(cap.recorded) << "\n";
+        o << "Total (SP): " << tm(cap.total) << "\n";
+        o << "Available (SP): " << tm(cap.available) << "\n";
+    }
+
+    std::string raw;
+    if (rawDiscHeader(raw) == NETMDERR_NO_ERROR)
+    {
+        o << "Raw disc header (" << raw.size() << " bytes): " << raw << "\n";
+    }
+    std::string title;
+    if (discTitle(title) == NETMDERR_NO_ERROR)
+    {
+        o << "Disc title: " << title << "\n";
+    }
+
+    const int tc = trackCount();
+    o << "Track count: " << tc << "\n";
+
+    uint16_t pTrack = 0;
+    uint8_t ph = 0, pm = 0, ps = 0, pf = 0;
+    if (getPosition(pTrack, ph, pm, ps, pf) == NETMDERR_NO_ERROR)
+    {
+        o << "Current position: track " << (pTrack + 1) << ", " << static_cast<int>(ph) << ":"
+          << std::setw(2) << std::setfill('0') << static_cast<int>(pm) << ":"
+          << std::setw(2) << std::setfill('0') << static_cast<int>(ps) << "." << static_cast<int>(pf) << "\n";
+    }
+
+    if (tc > 0)
+    {
+        o << "\n[Tracks]\n";
+        for (int i = 0; i < tc; i++)
+        {
+            TrackTime t{0, 0, 0};
+            AudioEncoding enc = AudioEncoding::UNKNOWN;
+            uint8_t ch = 0;
+            TrackProtection prot = TrackProtection::UNKNOWN;
+            std::string name;
+
+            trackTime(i, t);
+            trackBitRate(i, enc, ch);
+            trackFlags(i, prot);
+            trackTitle(i, name);
+
+            o << std::setw(3) << std::setfill(' ') << (i + 1) << ". " << t << "  " << enc
+              << ((ch == 1) ? " mono" : " stereo") << "  " << prot << "  " << name << "\n";
+        }
+    }
+
+    return o.str();
+}
+
 } // ~namespace

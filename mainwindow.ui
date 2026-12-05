@@ -76,6 +76,35 @@
        </spacer>
       </item>
       <item>
+       <widget class="QPushButton" name="pushDevInfo">
+        <property name="minimumSize">
+         <size>
+          <width>80</width>
+          <height>28</height>
+         </size>
+        </property>
+        <property name="statusTip">
+         <string>Show everything that can be read from the connected recorder and its disc</string>
+        </property>
+        <property name="text">
+         <string>  Recorder Info</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources.qrc">
+          <normaloff>:/buttons/devinfo</normaloff>:/buttons/devinfo</iconset>
+        </property>
+        <property name="iconSize">
+         <size>
+          <width>24</width>
+          <height>24</height>
+         </size>
+        </property>
+        <property name="flat">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="pushLog">
         <property name="minimumSize">
          <size>
@@ -237,6 +266,38 @@
              </size>
             </property>
            </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="pushClearCD">
+            <property name="minimumSize">
+             <size>
+              <width>32</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="toolTip">
+             <string>Clear the track list</string>
+            </property>
+            <property name="statusTip">
+             <string>Clear the track list (CD / dropped files).</string>
+            </property>
+            <property name="text">
+             <string/>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/clearlist</normaloff>:/buttons/clearlist</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
           </item>
           <item>
            <widget class="QPushButton" name="pushInitCD">

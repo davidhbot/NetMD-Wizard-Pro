@@ -277,6 +277,19 @@ int CNetMD::playerGotoTime(int track, int secs)
                            static_cast<uint8_t>((secs % 3600) / 60), static_cast<uint8_t>(secs % 60), 0);
 }
 
+QString CNetMD::deviceReport()
+{
+    if (busy())
+    {
+        return tr("The recorder is busy, try again when the current job is done.");
+    }
+    if (!deviceConnected())
+    {
+        return tr("No recorder connected: press (Re)-load MD first.");
+    }
+    return QString::fromStdString(mpApi->deviceReport());
+}
+
 int CNetMD::playerPosition(int& track, int& secs)
 {
     if (busy() || !deviceConnected()) return -1;
