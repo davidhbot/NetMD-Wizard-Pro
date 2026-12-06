@@ -21,6 +21,9 @@
 #include <QLabel>
 #include <QMovie>
 #include <QProcess>
+#include <QHash>
+#include <QIcon>
+#include <QAbstractButton>
 #include "cjacktheripper.h"
 #include "ccddb.h"
 #include "ccddbentriesdialog.h"
@@ -475,6 +478,12 @@ private:
 
     /// workspace (tab) name
     QString mTag;
+
+    /// button icons of the .ui file (restored when leaving the Aero theme)
+    QHash<QAbstractButton*, QIcon> mOrigIcons;
+
+    //! glass icon set with the Aero theme, original icons otherwise
+    void applyIconSet();
 
     /// NetMD device chosen in this tab ("" = first free)
     QString mWantedDev;

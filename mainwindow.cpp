@@ -392,6 +392,52 @@ void MainWindow::closeEvent(QCloseEvent *e)
 }
 
 
+//--------------------------------------------------------------------------
+//! @brief      glass icon set (by ptiberius) with the Aero theme,
+//!             the icons of the .ui file with all other themes
+//--------------------------------------------------------------------------
+void MainWindow::applyIconSet()
+{
+    struct Btn { QAbstractButton* b; const char* alias; };
+    const Btn btns[] = {
+        {ui->pushSettings, "settings"},    {ui->pushDevInfo, "devinfo"},
+        {ui->pushLog, "log"},              {ui->pushHelp, "help"},
+        {ui->pushAbout, "about"},          {ui->pushClearCD, "clearlist"},
+        {ui->pushInitCD, "cd"},            {ui->pushLoadImg, "cue"},
+        {ui->pushEraseMD, "erase"},        {ui->pushSplitDAO, "split"},
+        {ui->pushImportCSV, "import"},     {ui->pushExportCSV, "export"},
+        {ui->pushDownloadMD, "download"},  {ui->pushLoadMD, "md"},
+        {ui->pushDisconnectMD, "disconnect"}, {ui->pushWriteTOC, "eject"},
+        {ui->pushTransfer, "transfer"},
+    };
+
+    if (mOrigIcons.isEmpty())
+    {
+        for (const auto& b : btns)
+        {
+            mOrigIcons.insert(b.b, b.b->icon());
+        }
+    }
+
+    const bool glass = (mpSettings != nullptr) && (mpSettings->theme() == SettingsDlg::Theme::AERO);
+    for (const auto& b : btns)
+    {
+        if (glass)
+        {
+            QIcon ic;
+            for (int s : {24, 32, 64})
+            {
+                ic.addFile(QString(":/glass/%1_%2").arg(b.alias).arg(s), QSize(s, s));
+            }
+            b.b->setIcon(ic);
+        }
+        else
+        {
+            b.b->setIcon(mOrigIcons.value(b.b));
+        }
+    }
+}
+
 //! style sheet of the CD table for a theme
 static const char* cdTabStyle(SettingsDlg::Theme t)
 {
@@ -415,6 +461,7 @@ void MainWindow::changeEvent(QEvent *e)
     if ((e->type() == QEvent::StyleChange) && (mpSettings != nullptr))
     {
         ui->tableViewCD->setStyleSheet(cdTabStyle(mpSettings->theme()));
+        applyIconSet();
     }
     QMainWindow::changeEvent(e);
 }
@@ -2101,6 +2148,7 @@ void MainWindow::loadSettings()
     }
 
     ui->tableViewCD->setStyleSheet(cdTabStyle(mpSettings->theme()));
+    applyIconSet();
 }
 
 void MainWindow::on_pushClearCD_clicked()
