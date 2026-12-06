@@ -416,6 +416,7 @@ void MainWindow::applyIconSet()
         for (const auto& b : btns)
         {
             mOrigIcons.insert(b.b, b.b->icon());
+            mOrigIconSizes.insert(b.b, b.b->iconSize());
         }
     }
 
@@ -430,10 +431,14 @@ void MainWindow::applyIconSet()
                 ic.addFile(QString(":/glass/%1_%2").arg(b.alias).arg(s), QSize(s, s));
             }
             b.b->setIcon(ic);
+            // pixel art: show the 32 px originals unscaled (bigger buttons keep their size)
+            const QSize orig = mOrigIconSizes.value(b.b);
+            b.b->setIconSize((orig.width() < 32) ? QSize(32, 32) : orig);
         }
         else
         {
             b.b->setIcon(mOrigIcons.value(b.b));
+            b.b->setIconSize(mOrigIconSizes.value(b.b));
         }
     }
 }

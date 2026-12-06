@@ -481,6 +481,7 @@ private:
 
     /// button icons of the .ui file (restored when leaving the Aero theme)
     QHash<QAbstractButton*, QIcon> mOrigIcons;
+    QHash<QAbstractButton*, QSize> mOrigIconSizes;
 
     //! glass icon set with the Aero theme, original icons otherwise
     void applyIconSet();
