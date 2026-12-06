@@ -410,7 +410,9 @@ static const char* cdTabStyle(SettingsDlg::Theme t)
 //--------------------------------------------------------------------------
 void MainWindow::changeEvent(QEvent *e)
 {
-    if (e->type() == QEvent::StyleChange)
+    // setupUi() already sends StyleChange (a theme is active) while the
+    // constructor hasn't set mpSettings yet: nothing to do at that time
+    if ((e->type() == QEvent::StyleChange) && (mpSettings != nullptr))
     {
         ui->tableViewCD->setStyleSheet(cdTabStyle(mpSettings->theme()));
     }
