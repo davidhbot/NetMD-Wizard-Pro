@@ -842,6 +842,20 @@ void MainWindow::on_pushExportCSV_clicked()
         }
     }
 
+    // blank MD: the project comes from the file list (titles in memory, files, transfer mode)
+    QMap<int, QString> listSrc;
+    const bool fromList = tracks.isEmpty();
+    if (fromList)
+    {
+        rows.clear();
+        if (!rowsFromFileList(rows, listSrc))
+        {
+            logMessage(ePopUp::WARNING, tr("Export"), tr("Nothing to export: the MD and the file list are empty."));
+            return;
+        }
+        discTitle = rows[0][4];
+    }
+
     QString fName = discTitle.isEmpty() ? QString("Disc") : discTitle;
     fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
 
@@ -857,17 +871,27 @@ void MainWindow::on_pushExportCSV_clicked()
     set.setValue("csv_dir", QFileInfo(fName).absolutePath());
 
     // project part: source files of the tracks (if known) + transfer mode
-    QMap<int, int> mdSecs;
-    for (auto it = tracks.cbegin(); it != tracks.cend(); it++)
+    QMap<int, QString> src;
+    QString mode;
+    if (fromList)
     {
-        mdSecs.insert(it.key(), jsonInt(it.value(), "secs"));
+        src  = listSrc;
+        mode = ui->cbxTranferMode->currentText();
     }
-    const QMap<int, QString> src = mdSourceFiles(mdSecs);
+    else
+    {
+        QMap<int, int> mdSecs;
+        for (auto it = tracks.cbegin(); it != tracks.cend(); it++)
+        {
+            mdSecs.insert(it.key(), jsonInt(it.value(), "secs"));
+        }
+        src  = mdSourceFiles(mdSecs);
+        mode = mMdSourcesMode.isEmpty() ? ui->cbxTranferMode->currentText() : mMdSourcesMode;
+    }
     const QDir csvDir = QFileInfo(fName).absoluteDir();
 
     if (!src.isEmpty())
     {
-        const QString mode = mMdSourcesMode.isEmpty() ? ui->cbxTranferMode->currentText() : mMdSourcesMode;
         rows[0] << PROJECT_MARK << mode;
         for (int i = 1; i < rows.size(); i++)
         {
@@ -912,8 +936,8 @@ void MainWindow::on_pushExportCSV_clicked()
             else
             {
                 logMessage(ePopUp::INFORMATION, tr("Export"),
-                           tr("Project exported to %1 (%2 of %3 tracks with source file).")
-                           .arg(fName).arg(src.size()).arg(tracks.size()));
+                           tr("Project exported to %1 (%2 of %3 tracks with source file, mode %4).")
+                           .arg(fName).arg(src.size()).arg(rows.size() - 1).arg(mode));
             }
             return;
         }
@@ -1325,9 +1349,46 @@ void MainWindow::on_pushImportCSV_clicked()
         return;
     }
 
+    // a new file replaces titles kept in memory
+    mMemo.clear();
+    mMemoDisc.clear();
+
     // project file (source files + transfer mode)? Otherwise / on request: titles only
     if (importProject(records, fName))
     {
+        return;
+    }
+
+    // blank MD: nothing to rename, keep the titles for the files of the file list
+    if (mdTrackCount() == 0)
+    {
+        for (int r = 1; r < records.size(); r++)
+        {
+            QStringList rec = records[r];
+            while (rec.size() < WMD_CSV_HEADER.size()) rec << "";
+            const int index = rec[0].trimmed().toInt();
+            if (index == 0)
+            {
+                mMemoDisc = rec[4];
+            }
+            else if (index > 0)
+            {
+                mMemo.append({index, rec[4], QString(rec[1]).remove(' '), rec[2]});
+            }
+        }
+        std::sort(mMemo.begin(), mMemo.end(), [](const MemoTrack& a, const MemoTrack& b) { return a.mIndex < b.mIndex; });
+
+        if (mMemo.isEmpty() && mMemoDisc.isEmpty())
+        {
+            logMessage(ePopUp::WARNING, tr("Import"), tr("No titles in %1").arg(QFileInfo(fName).fileName()));
+            return;
+        }
+
+        logMessage(ePopUp::INFORMATION, tr("Import"),
+                   tr("The MD is blank: titles of %n track(s) kept in memory. Add the audio files to the "
+                      "file list (same order), choose the transfer mode, then Export project to convert "
+                      "the file or Transfer.", nullptr, mMemo.size()));
+        applyMemoTitles();
         return;
     }
 
@@ -1725,6 +1786,68 @@ bool MainWindow::importProject(const QVector<QStringList>& records, const QStrin
     {
         // transfer didn't start (no space, cancelled, ...)
         mHasPendingProject = false;
+    }
+    return true;
+}
+
+void MainWindow::applyMemoTitles()
+{
+    CCDItemModel* cd = ui->tableViewCD->myModel();
+    if ((mMemo.isEmpty() && mMemoDisc.isEmpty()) || (cd == nullptr)
+        || (cd->audioTracks().listType() != c2n::AudioTracks::FILES))
+    {
+        return;
+    }
+
+    const int n = qMin(cd->rowCount(), mMemo.size());
+    for (int i = 0; i < n; i++)
+    {
+        cd->setData(cd->index(i, 0), mMemo[i].mName, Qt::EditRole);
+    }
+    ui->tableViewCD->viewport()->update();
+
+    if (!mMemoDisc.isEmpty())
+    {
+        ui->lineCDTitle->setText(mMemoDisc);
+    }
+
+    if ((cd->rowCount() > 0) && (cd->rowCount() != mMemo.size()))
+    {
+        logMessage(ePopUp::WARNING, tr("Titles"),
+                   tr("The file list has %1 file(s), the titles in memory are for %2 track(s).")
+                   .arg(cd->rowCount()).arg(mMemo.size()));
+    }
+}
+
+bool MainWindow::rowsFromFileList(QVector<QStringList>& rows, QMap<int, QString>& src) const
+{
+    const CCDItemModel* cd = ui->tableViewCD->myModel();
+    if (cd == nullptr)
+    {
+        return false;
+    }
+    const c2n::AudioTracks at = cd->audioTracks();
+    if ((at.listType() != c2n::AudioTracks::FILES) || at.isEmpty())
+    {
+        return false;
+    }
+
+    const QString disc = ui->lineCDTitle->text().isEmpty() ? mMemoDisc : ui->lineCDTitle->text();
+    rows.append({"0", "0-0", "", "", disc, "", "", "", "0", "", ""});
+
+    for (int i = 0; i < at.size(); i++)
+    {
+        // title: as shown in the file list (memorized titles are already there)
+        const QString name = cd->index(i, 0).data(Qt::EditRole).toString();
+        const QString range = (i < mMemo.size()) ? mMemo[i].mRange : QString();
+        const QString group = (i < mMemo.size()) ? mMemo[i].mGroup : QString();
+        const int secs = qRound(static_cast<double>(at[i].mLbCount) / CDIO_CD_FRAMES_PER_SEC);
+        rows.append({QString::number(i + 1), range, group, "", name.isEmpty() ? at[i].mTitle : name,
+                     "", "", "", QString::number(secs), "", ""});
+        if (!at[i].mFileName.isEmpty())
+        {
+            src.insert(i + 1, at[i].mFileName);
+        }
     }
     return true;
 }
@@ -2807,6 +2930,7 @@ void MainWindow::catchDropped(QStringList sl)
     {
         mpRipper->setDeviceInfo("Drag'n'Drop");
         catchCDDBEntry(tracks);
+        applyMemoTitles();
     }
 }
 

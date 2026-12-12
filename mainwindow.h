@@ -516,6 +516,24 @@ private:
     //! write the titles / groups of an imported project once the recorder is idle
     void writePendingProject();
 
+    /// titles of a plain title file imported while the MD is blank: kept in memory
+    /// and given to the files of the file list (same order)
+    struct MemoTrack
+    {
+        int     mIndex;  ///< track no. in the file (1-based)
+        QString mName;   ///< title
+        QString mRange;  ///< group range (0-based, as in the file)
+        QString mGroup;  ///< group name
+    };
+    QString            mMemoDisc;   ///< disc title
+    QVector<MemoTrack> mMemo;       ///< track titles, sorted
+
+    //! give the memorized titles to the files of the file list
+    void applyMemoTitles();
+
+    //! export rows built from the file list (blank MD): false if the list is empty
+    bool rowsFromFileList(QVector<QStringList>& rows, QMap<int, QString>& src) const;
+
     /// NetMD device chosen in this tab ("" = first free)
     QString mWantedDev;
 
