@@ -333,10 +333,7 @@ QVariant CMDTreeModel::data(const QModelIndex &index, int role) const
 
     if (role == Qt::DisplayRole)
     {
-        if ((item->itemRole() == ItemRole::TRACK) && (index.column() == 0))
-        {
-            return QString("%1. %2").arg(item->trackNumber(), 2).arg(item->data(index.column()).toString());
-        }
+        // the track number is drawn by the view in a column of its own (left of the play icon)
         return item->data(index.column());
     }
 

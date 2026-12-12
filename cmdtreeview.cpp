@@ -14,6 +14,9 @@
  *
  * You should have received a copy of the GNU General Public License
  */
+#include <QApplication>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include "cmdtreeview.h"
 #include "cmdtreemodel.h"
 #include <QMenu>
@@ -23,9 +26,86 @@
 #include "cnamingdialog.h"
 #include "defines.h"
 
+namespace
+{
+    //! draws the track number left of the play icon, so it can't be taken for a part of the title
+    class TrackNoDelegate : public QStyledItemDelegate
+    {
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+
+        static int numWidth(const QFontMetrics& fm)
+        {
+            return fm.horizontalAdvance("888") + 8;
+        }
+
+        static int trackNo(const QModelIndex& idx)
+        {
+            return (idx.column() == 0) ? idx.data(CMDTreeModel::TrackNoRole).toInt() : -1;
+        }
+
+        void paint(QPainter* p, const QStyleOptionViewItem& option, const QModelIndex& idx) const override
+        {
+            const int no = trackNo(idx);
+            if (no < 0)
+            {
+                QStyledItemDelegate::paint(p, option, idx);
+                return;
+            }
+
+            QStyleOptionViewItem opt(option);
+            initStyleOption(&opt, idx);
+            const int w = numWidth(opt.fontMetrics);
+
+            // selection / hover background over the whole cell, number included
+            QStyleOptionViewItem bg(opt);
+            bg.text.clear();
+            bg.icon = QIcon();
+            const QWidget* wdg = opt.widget;
+            QStyle* st = wdg ? wdg->style() : QApplication::style();
+            st->drawControl(QStyle::CE_ItemViewItem, &bg, p, wdg);
+
+            QRect nr(opt.rect.left(), opt.rect.top(), w - 6, opt.rect.height());
+            p->save();
+            QColor c = opt.palette.color((opt.state & QStyle::State_Selected) ? QPalette::HighlightedText
+                                                                                : QPalette::Text);
+            c.setAlpha(170);
+            p->setPen(c);
+            p->setFont(opt.font);
+            p->drawText(nr, Qt::AlignRight | Qt::AlignVCenter, QString::number(no + 1));
+            p->restore();
+
+            QStyleOptionViewItem rest(option);
+            rest.rect.adjust(w, 0, 0, 0);
+            QStyledItemDelegate::paint(p, rest, idx);
+        }
+
+        QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& idx) const override
+        {
+            QSize s = QStyledItemDelegate::sizeHint(option, idx);
+            if (trackNo(idx) >= 0)
+            {
+                s.rwidth() += numWidth(option.fontMetrics);
+            }
+            return s;
+        }
+
+        void updateEditorGeometry(QWidget* ed, const QStyleOptionViewItem& option, const QModelIndex& idx) const override
+        {
+            QStyleOptionViewItem opt(option);
+            if (trackNo(idx) >= 0)
+            {
+                opt.rect.adjust(numWidth(option.fontMetrics), 0, 0, 0);
+            }
+            QStyledItemDelegate::updateEditorGeometry(ed, opt, idx);
+        }
+    };
+}
+
 CMDTreeView::CMDTreeView(QWidget *parent)
     :QTreeView(parent)
 {
+    setItemDelegate(new TrackNoDelegate(this));
     createActions();
 }
 
@@ -47,6 +127,7 @@ void CMDTreeView::mousePressEvent(QMouseEvent *event)
         if ((track >= 0) && (idx.column() == 0))
         {
             QRect r = visualRect(idx0);
+            r.adjust(fontMetrics().horizontalAdvance("888") + 8, 0, 0, 0);   // number area (see TrackNoDelegate)
             int iconW = iconSize().isValid() ? iconSize().width() : 16;
             if (iconW <= 0) iconW = 16;
             if ((event->pos().x() >= r.left()) && (event->pos().x() <= (r.left() + iconW + 6)))

@@ -461,10 +461,10 @@
              </size>
             </property>
             <property name="statusTip">
-             <string>Import disc, group and track titles from a CSV file (Web MiniDisc Pro format).</string>
+             <string>Import a project (source files, transfer mode, titles and groups: fills the file list and transfers it) or a plain title file from Web MiniDisc Pro (titles only).</string>
             </property>
             <property name="text">
-             <string>&amp;Import titles</string>
+             <string>&amp;Import project</string>
             </property>
             <property name="enabled">
              <bool>false</bool>
@@ -493,10 +493,10 @@
              </size>
             </property>
             <property name="statusTip">
-             <string>Export disc, group and track titles to a CSV file (Web MiniDisc Pro format).</string>
+             <string>Export disc, group and track titles plus the source files and transfer mode (if known) to a CSV file. Web MiniDisc Pro can import its titles.</string>
             </property>
             <property name="text">
-             <string>E&amp;xport titles</string>
+             <string>E&amp;xport project</string>
             </property>
             <property name="enabled">
              <bool>false</bool>

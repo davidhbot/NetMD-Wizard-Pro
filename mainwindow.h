@@ -486,6 +486,36 @@ private:
     //! glass icon set with the Aero theme, original icons otherwise
     void applyIconSet();
 
+    //--------------------------------------------------------------------------
+    // projects: Web MiniDisc Pro CSV + source files + transfer mode
+    //--------------------------------------------------------------------------
+    /// source file of a MD track
+    struct SrcFile
+    {
+        QString mPath;  ///< absolute path
+        int     mSecs;  ///< length in seconds (0 = unknown)
+    };
+
+    QMap<int, SrcFile> mMdSources;      ///< MD track (1-based) -> source, transfers of this session
+    QString            mMdSourcesMode;  ///< transfer mode of these transfers
+    QVector<SrcFile>   mPendingSrc;     ///< sources of the running transfer
+    int                mPendingBase = 0;   ///< MD tracks before the running transfer
+    QString            mPendingMode;    ///< transfer mode of the running transfer
+    bool               mHasPendingProject = false;  ///< write project titles after the transfer
+    CNetMD::TitleImport mPendingProject; ///< titles / groups of an imported project
+
+    //! number of tracks on the MD
+    int mdTrackCount() const;
+
+    //! source files of the MD tracks (1-based no -> path), md: 1-based no -> length in s
+    QMap<int, QString> mdSourceFiles(const QMap<int, int>& mdSecs) const;
+
+    //! import a project file: true if handled, false to import the titles only
+    bool importProject(const QVector<QStringList>& records, const QString& csvFile);
+
+    //! write the titles / groups of an imported project once the recorder is idle
+    void writePendingProject();
+
     /// NetMD device chosen in this tab ("" = first free)
     QString mWantedDev;
 

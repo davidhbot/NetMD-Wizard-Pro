@@ -718,6 +718,12 @@ namespace {
     /// placeholder used in the tree view for empty titles
     const QString UNTITLED = "<untitled>";
 
+    /// project files: marker in the 12th field of the disc row (Web MiniDisc Pro
+    /// ignores fields after BITRATE in data rows, so the file stays importable there)
+    /// disc row:  ..., BITRATE, <marker>, <transfer mode>
+    /// track row: ..., BITRATE, <absolute source path>, <source path relative to the CSV>
+    const QString PROJECT_MARK = "NETMD-WIZARD-PRO-PROJECT-1";
+
     QString realTitle(const nlohmann::json& j, const char* key)
     {
         if (j.find(key) == j.end() || !j[key].is_string())
@@ -836,6 +842,44 @@ void MainWindow::on_pushExportCSV_clicked()
         }
     }
 
+    QString fName = discTitle.isEmpty() ? QString("Disc") : discTitle;
+    fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
+
+    QSettings set;
+    QString dir = set.value("csv_dir", QDir::homePath()).toString();
+    fName = QFileDialog::getSaveFileName(this, tr("Export project / titles"),
+                                         QString("%1/%2.csv").arg(dir).arg(fName),
+                                         tr("CSV files (*.csv)"));
+    if (fName.isEmpty())
+    {
+        return;
+    }
+    set.setValue("csv_dir", QFileInfo(fName).absolutePath());
+
+    // project part: source files of the tracks (if known) + transfer mode
+    QMap<int, int> mdSecs;
+    for (auto it = tracks.cbegin(); it != tracks.cend(); it++)
+    {
+        mdSecs.insert(it.key(), jsonInt(it.value(), "secs"));
+    }
+    const QMap<int, QString> src = mdSourceFiles(mdSecs);
+    const QDir csvDir = QFileInfo(fName).absoluteDir();
+
+    if (!src.isEmpty())
+    {
+        const QString mode = mMdSourcesMode.isEmpty() ? ui->cbxTranferMode->currentText() : mMdSourcesMode;
+        rows[0] << PROJECT_MARK << mode;
+        for (int i = 1; i < rows.size(); i++)
+        {
+            const int no = rows[i][0].toInt();
+            if (src.contains(no))
+            {
+                rows[i] << QDir::fromNativeSeparators(src[no])
+                        << QDir::fromNativeSeparators(csvDir.relativeFilePath(src[no]));
+            }
+        }
+    }
+
     QStringList lines;
     QStringList hdr;
     for (const auto& h : WMD_CSV_HEADER)
@@ -854,27 +898,23 @@ void MainWindow::on_pushExportCSV_clicked()
         lines << esc.join(',');
     }
 
-    QString fName = discTitle.isEmpty() ? QString("Disc") : discTitle;
-    fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
-
-    QSettings set;
-    QString dir = set.value("csv_dir", QDir::homePath()).toString();
-    fName = QFileDialog::getSaveFileName(this, tr("Export titles to CSV"),
-                                         QString("%1/%2.csv").arg(dir).arg(fName),
-                                         tr("CSV files (*.csv)"));
-    if (fName.isEmpty())
-    {
-        return;
-    }
-    set.setValue("csv_dir", QFileInfo(fName).absolutePath());
-
     QSaveFile f(fName);
     if (f.open(QIODevice::WriteOnly))
     {
         f.write(lines.join('\n').toUtf8());
         if (f.commit())
         {
-            statusBar()->showMessage(tr("Titles exported to %1").arg(fName), 5000);
+            if (src.isEmpty())
+            {
+                logMessage(ePopUp::INFORMATION, tr("Export"),
+                           tr("Titles exported to %1 (source files unknown: titles only).").arg(fName));
+            }
+            else
+            {
+                logMessage(ePopUp::INFORMATION, tr("Export"),
+                           tr("Project exported to %1 (%2 of %3 tracks with source file).")
+                           .arg(fName).arg(src.size()).arg(tracks.size()));
+            }
             return;
         }
     }
@@ -1220,7 +1260,7 @@ void MainWindow::on_pushImportCSV_clicked()
     }
 
     QSettings set;
-    QString fName = QFileDialog::getOpenFileName(this, tr("Import titles from CSV"),
+    QString fName = QFileDialog::getOpenFileName(this, tr("Import project / titles"),
                                                  set.value("csv_dir", QDir::homePath()).toString(),
                                                  tr("CSV files (*.csv)"));
     if (fName.isEmpty())
@@ -1282,6 +1322,12 @@ void MainWindow::on_pushImportCSV_clicked()
     if (malformed)
     {
         logMessage(ePopUp::WARNING, tr("Import"), tr("Malformed CSV file"));
+        return;
+    }
+
+    // project file (source files + transfer mode)? Otherwise / on request: titles only
+    if (importProject(records, fName))
+    {
         return;
     }
 
@@ -1434,6 +1480,283 @@ void MainWindow::on_pushImportCSV_clicked()
 
     enableDialogItems(false);
     mpNetMD->start(imp);
+}
+
+int MainWindow::mdTrackCount() const
+{
+    if (mpMDmodel == nullptr)
+    {
+        return 0;
+    }
+    nlohmann::json md = mpMDmodel->exportJson();
+    return ((md.find("tracks") != md.end()) && md["tracks"].is_array()) ? static_cast<int>(md["tracks"].size()) : 0;
+}
+
+QMap<int, QString> MainWindow::mdSourceFiles(const QMap<int, int>& mdSecs) const
+{
+    QMap<int, QString> res;
+    auto near = [](int a, int b) { return (a <= 0) || (b <= 0) || (qAbs(a - b) <= 2); };
+
+    // 1. tracks transferred in this session (still at their place: same length)
+    for (auto it = mMdSources.cbegin(); it != mMdSources.cend(); it++)
+    {
+        if (mdSecs.contains(it.key()) && near(mdSecs[it.key()], it->mSecs))
+        {
+            res.insert(it.key(), it->mPath);
+        }
+    }
+
+    // 2. the file list on the left describes the whole disc (same count, same lengths)
+    const CCDItemModel* cd = ui->tableViewCD->myModel();
+    if (res.isEmpty() && (cd != nullptr))
+    {
+        const c2n::AudioTracks at = cd->audioTracks();
+        if ((at.listType() == c2n::AudioTracks::FILES) && (at.size() == mdSecs.size()) && !at.isEmpty())
+        {
+            bool ok = true;
+            int i   = 0;
+            for (auto it = mdSecs.cbegin(); ok && (it != mdSecs.cend()); it++, i++)
+            {
+                const int secs = qRound(static_cast<double>(at[i].mLbCount) / CDIO_CD_FRAMES_PER_SEC);
+                ok = near(it.value(), secs) && !at[i].mFileName.isEmpty();
+            }
+            i = 0;
+            for (auto it = mdSecs.cbegin(); ok && (it != mdSecs.cend()); it++, i++)
+            {
+                res.insert(it.key(), at[i].mFileName);
+            }
+        }
+    }
+    return res;
+}
+
+bool MainWindow::importProject(const QVector<QStringList>& records, const QString& csvFile)
+{
+    struct PTrack { int mIndex; QString mName; QString mRange; QString mGroup; QString mFile; };
+
+    const QDir csvDir = QFileInfo(csvFile).absoluteDir();
+    QString discName, modeName;
+    bool isProject = false;
+    QVector<PTrack> pt;
+    QStringList missing;
+
+    for (int r = 1; r < records.size(); r++)
+    {
+        QStringList rec = records[r];
+        while (rec.size() < (WMD_CSV_HEADER.size() + 2)) rec << "";
+        const int index = rec[0].trimmed().toInt();
+
+        if (index == 0)
+        {
+            discName  = rec[4];
+            isProject = (rec[11].trimmed() == PROJECT_MARK);
+            modeName  = rec[12].trimmed();
+            continue;
+        }
+        if (index < 0)
+        {
+            continue;
+        }
+
+        QString file;
+        const QString abs = rec[11].trimmed();
+        const QString rel = rec[12].trimmed();
+        if (!abs.isEmpty() && QFileInfo::exists(abs))
+        {
+            file = QFileInfo(abs).absoluteFilePath();
+        }
+        else if (!rel.isEmpty() && QFileInfo::exists(csvDir.absoluteFilePath(rel)))
+        {
+            file = QFileInfo(csvDir.absoluteFilePath(rel)).absoluteFilePath();
+        }
+
+        if (file.isEmpty())
+        {
+            missing << QString("%1. %2").arg(index).arg(rec[4]);
+        }
+        pt.append({index, rec[4], QString(rec[1]).remove(' '), rec[2], file});
+    }
+
+    if (!isProject || pt.isEmpty())
+    {
+        return false;   // plain title file
+    }
+
+    std::sort(pt.begin(), pt.end(), [](const PTrack& a, const PTrack& b) { return a.mIndex < b.mIndex; });
+
+    const int modeIdx   = ui->cbxTranferMode->findText(modeName);
+    const auto* conf    = mpMDmodel->discConf();
+    const bool writable = (conf->mDiscFlags & eDiscFlags::WRITEABLE) && !(conf->mDiscFlags & eDiscFlags::WRITE_LOCK);
+    const int base      = mdTrackCount();
+    const bool canXfer  = missing.isEmpty() && writable && !isBusy();
+
+    // what will happen
+    QString text = tr("Project \"%1\": %n track(s), transfer mode %2.", nullptr, pt.size())
+                   .arg(discName.isEmpty() ? tr("(no disc title)") : discName)
+                   .arg(modeName.isEmpty() ? tr("(unknown)") : modeName);
+    if (!missing.isEmpty())
+    {
+        text += "\n\n" + tr("%n source file(s) not found, the project can't be transferred:", nullptr, missing.size())
+                + "\n" + missing.mid(0, 8).join('\n') + ((missing.size() > 8) ? "\n..." : "");
+    }
+    else if (!writable)
+    {
+        text += "\n\n" + tr("The MD isn't writeable: only the titles can be imported.");
+    }
+    else
+    {
+        if (modeIdx < 0)
+        {
+            text += "\n\n" + tr("This recorder doesn't support the mode %1, the current mode %2 will be used.")
+                              .arg(modeName).arg(ui->cbxTranferMode->currentText());
+        }
+        if (base > 0)
+        {
+            text += "\n\n" + tr("The MD already holds %n track(s): the project is added after them.", nullptr, base);
+        }
+        text += "\n\n" + tr("Transfer: the file list on the left is replaced by the project files, "
+                             "then the tracks are transferred and the titles and groups are written.");
+    }
+
+    QStringList details;
+    for (const auto& t : pt)
+    {
+        details << QString("%1. %2   [%3]").arg(t.mIndex).arg(t.mName)
+                   .arg(t.mFile.isEmpty() ? tr("missing") : QFileInfo(t.mFile).fileName());
+    }
+
+    QMessageBox box(QMessageBox::Question, tr("Import project"), text, QMessageBox::NoButton, this);
+    box.setDetailedText(details.join('\n'));
+    QPushButton* xfer   = canXfer ? box.addButton(tr("Transfer project"), QMessageBox::AcceptRole) : nullptr;
+    QPushButton* titles = box.addButton(tr("Import titles only"), QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(xfer ? xfer : titles);
+    box.exec();
+
+    if (box.clickedButton() == titles)
+    {
+        return false;
+    }
+    if ((xfer == nullptr) || (box.clickedButton() != xfer))
+    {
+        return true;   // cancelled
+    }
+
+    // fill the file list
+    QStringList files;
+    for (const auto& t : pt)
+    {
+        files << t.mFile;
+    }
+    on_pushClearCD_clicked();
+    catchDropped(files);
+
+    CCDItemModel* cd = ui->tableViewCD->myModel();
+    if ((cd == nullptr) || (cd->rowCount() != pt.size()))
+    {
+        logMessage(ePopUp::CRITICAL, tr("Import project"),
+                   tr("Some project files can't be read as audio, nothing transferred."));
+        return true;
+    }
+
+    for (int i = 0; i < pt.size(); i++)
+    {
+        cd->setData(cd->index(i, 0), pt[i].mName, Qt::EditRole);
+    }
+    ui->tableViewCD->viewport()->update();
+    ui->lineCDTitle->setText(discName);
+
+    if (modeIdx >= 0)
+    {
+        ui->cbxTranferMode->setCurrentIndex(modeIdx);
+    }
+
+    // titles + groups to write after the transfer (new tracks come after the present ones)
+    nlohmann::json md = mpMDmodel->exportJson();
+    CNetMD::TitleImport imp;
+    const QString curTitle = realTitle(md, "title");
+    imp.mDiscTitle = ((base == 0) || curTitle.isEmpty()) ? discName : curTitle;
+
+    // keep the groups of the tracks already on the disc (the import wipes all groups)
+    if (md.find("groups") != md.end())
+    {
+        for (const auto& g : md["groups"])
+        {
+            const int first = jsonInt(g, "first", -1);
+            const int last  = jsonInt(g, "last", -1);
+            if (first > 0)
+            {
+                imp.mGroups.append({realTitle(g, "name"), first, qMax(first, last)});
+            }
+        }
+    }
+
+    QMap<int, int> newNo;   // CSV index -> new MD track (1-based)
+    for (int i = 0; i < pt.size(); i++)
+    {
+        newNo.insert(pt[i].mIndex, base + i + 1);
+        imp.mTracks.append({base + i, pt[i].mName});
+    }
+
+    QSet<QString> ranges;
+    for (const auto& t : pt)
+    {
+        if (t.mRange.isEmpty() || ranges.contains(t.mRange)) continue;
+        ranges.insert(t.mRange);
+        const QStringList se = t.mRange.split('-');
+        if (se.size() != 2) continue;
+        // 0-based CSV track indexes
+        const int a = newNo.value(se[0].toInt() + 1, -1);
+        const int b = newNo.value(se[1].toInt() + 1, -1);
+        if ((a > 0) && (b >= a))
+        {
+            imp.mGroups.append({t.mGroup, a, b});
+        }
+    }
+
+    mPendingProject    = imp;
+    mHasPendingProject = true;
+    logMessage(ePopUp::INFORMATION, tr("Import project"),
+               tr("Project \"%1\" loaded, transfer starts.").arg(discName));
+
+    on_pushTransfer_clicked();
+
+    if (mWorkQueue.isEmpty())
+    {
+        // transfer didn't start (no space, cancelled, ...)
+        mHasPendingProject = false;
+    }
+    return true;
+}
+
+void MainWindow::writePendingProject()
+{
+    if (!mHasPendingProject)
+    {
+        return;
+    }
+
+    // the recorder may still be busy (e.g. disc title): wait until it's idle
+    auto* t = new QTimer(this);
+    t->setInterval(300);
+    connect(t, &QTimer::timeout, this, [this, t]() {
+        if (mpNetMD->busy())
+        {
+            return;
+        }
+        t->stop();
+        t->deleteLater();
+        if (!mHasPendingProject || !mpNetMD->deviceConnected())
+        {
+            mHasPendingProject = false;
+            return;
+        }
+        mHasPendingProject = false;
+        logMessage(ePopUp::INFORMATION, tr("Import project"), tr("Writing the project titles and groups."));
+        enableDialogItems(false);
+        mpNetMD->start(mPendingProject);
+    });
+    t->start();
 }
 
 void MainWindow::on_cbxMDDevice_activated(int index)
@@ -1686,6 +2009,8 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
 
         if (ret < 0)
         {
+            mHasPendingProject = false;
+            mPendingSrc.clear();
             for (auto& t : mWorkQueue)
             {
                 // mark all tracks as failed
@@ -1834,6 +2159,33 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
             }
             delayedPopUp(ePopUp::INFORMATION, tr("Success"), info);
             c2n::playDoneSound();
+
+            // sources of the new tracks (project export)
+            for (int i = 0; i < mPendingSrc.size(); i++)
+            {
+                mMdSources.insert(mPendingBase + i + 1, mPendingSrc[i]);
+            }
+            if (!mPendingSrc.isEmpty())
+            {
+                mMdSourcesMode = mPendingMode;
+            }
+            mPendingSrc.clear();
+
+            if (mHasPendingProject)
+            {
+                if (mTransferMode.tocManip())
+                {
+                    // the recorder is reset after the TOC edit: titles can't be written now
+                    mHasPendingProject = false;
+                    logMessage(ePopUp::WARNING, tr("Import project"),
+                               tr("Groups weren't written (TOC edit): re-load the MD, then import the same file "
+                                  "again and choose \"Import titles only\"."));
+                }
+                else
+                {
+                    writePendingProject();
+                }
+            }
         }
     }
 }
@@ -2261,7 +2613,23 @@ void MainWindow::on_pushTransfer_clicked()
     }
     else if (!mWorkQueue.isEmpty())
     {
+        // remember the source files: project export after the transfer
+        mPendingSrc.clear();
+        mPendingBase = mdTrackCount();
+        mPendingMode = ui->cbxTranferMode->currentText();
+        if (trks.listType() == c2n::AudioTracks::FILES)
+        {
+            for (const auto& r : selected)
+            {
+                mPendingSrc.append({trks.at(r.row() + 1).mFileName,
+                                    qRound(r.sibling(r.row(), 1).data(Qt::UserRole).toDouble())});
+            }
+        }
         ripFinished();
+    }
+    else
+    {
+        mHasPendingProject = false;
     }
 }
 
