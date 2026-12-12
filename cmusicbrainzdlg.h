@@ -1,0 +1,100 @@
+/**
+ * Copyright (C) 2021 Jo2003 (olenka.joerg@gmail.com)
+ * This file is part of cd2netmd_gui
+ *
+ * cd2netmd is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * cd2netmd is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ */
+#pragma once
+#include <QDialog>
+#include <QVector>
+#include <QStringList>
+#include <QJsonObject>
+#include <functional>
+
+class QNetworkAccessManager;
+class QNetworkReply;
+class QLineEdit;
+class QTreeWidget;
+class QLabel;
+class QCheckBox;
+class QPushButton;
+class QKeyEvent;
+
+//--------------------------------------------------------------------------
+//! @brief      find disc / track titles on MusicBrainz:
+//!             by track lengths (fuzzy TOC lookup) or by artist / album
+//--------------------------------------------------------------------------
+class CMusicBrainzDlg : public QDialog
+{
+    Q_OBJECT
+
+public:
+    //! @param secs   track lengths in seconds (0 = unknown)
+    //! @param hint   current disc title ("Artist - Album" is split)
+    //! @param target what "apply" does (button text)
+    CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, const QString& target, QWidget* parent = nullptr);
+
+    QString discTitle() const;   ///< chosen disc title
+    QStringList titles() const;  ///< chosen track titles (in order)
+
+protected:
+    void keyPressEvent(QKeyEvent* e) override;
+
+private:
+    struct Track
+    {
+        QString mTitle;
+        QString mArtist;
+        int     mMs;
+    };
+
+    struct Candidate
+    {
+        QString mId;            ///< release MBID
+        QString mTitle;
+        QString mArtist;
+        QString mInfo;          ///< date, country, format
+        int     mMedium = 0;    ///< medium position (1-based)
+        int     mMediaCount = 1;
+        int     mTrackCount = 0;
+        bool    mLoaded = false;
+        QVector<Track> mTracks;
+    };
+
+    void get(const QString& path, std::function<void(const QJsonObject&)> done, int retry = 0);
+    void lookupToc();
+    void search();
+    void addReleases(const QJsonObject& o, bool withTracks);
+    void fillList();
+    void showCandidate();
+    double score(const Candidate& c) const;   ///< mean length difference (s), < 0: unknown
+    static QString credit(const QJsonValue& ac);
+
+    QVector<int>          mSecs;
+    QVector<Candidate>    mCands;
+    QNetworkAccessManager* mpNet;
+
+    qint64                mLastReq = 0;
+    int                   mPending = 0;
+
+    QLineEdit*   mpArtist;
+    QLineEdit*   mpAlbum;
+    QPushButton* mpSearch;
+    QPushButton* mpByLength;
+    QTreeWidget* mpReleases;
+    QTreeWidget* mpTracks;
+    QLabel*      mpStatus;
+    QCheckBox*   mpWithArtist;
+    QCheckBox*   mpDiscArtist;
+    QPushButton* mpApply;
+};

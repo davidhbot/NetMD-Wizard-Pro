@@ -26,6 +26,7 @@ MAP = {
     "disconnect": "Network Drive Offline",
     "eject":      "Removable Drive",
     "transfer":   "Default Audio",
+    "lookup":     "Search",
 }
 
 

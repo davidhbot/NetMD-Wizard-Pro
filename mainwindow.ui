@@ -127,6 +127,38 @@
            </widget>
           </item>
       <item>
+           <widget class="QPushButton" name="pushMusicBrainz">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Find the disc and track titles on MusicBrainz (by track lengths or artist / album) and write them to the MD, or to the file list when the MD is blank.</string>
+            </property>
+            <property name="text">
+             <string>Find &amp;titles online</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/import</normaloff>:/buttons/import</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+      <item>
        <spacer name="horizontalSpacer_4">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>

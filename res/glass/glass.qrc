@@ -51,5 +51,8 @@
         <file alias="transfer_24">transfer_24.png</file>
         <file alias="transfer_32">transfer_32.png</file>
         <file alias="transfer_64">transfer_64.png</file>
+        <file alias="lookup_24">lookup_24.png</file>
+        <file alias="lookup_32">lookup_32.png</file>
+        <file alias="lookup_64">lookup_64.png</file>
     </qresource>
 </RCC>

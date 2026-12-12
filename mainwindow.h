@@ -227,6 +227,7 @@ private slots:
     //! @brief      export MD titles to CSV (Web MiniDisc Pro format)
     //--------------------------------------------------------------------------
     void on_pushExportCSV_clicked();
+    void on_pushMusicBrainz_clicked();
 
     //--------------------------------------------------------------------------
     //! @brief      download MD tracks to FLAC (supported Sony portables)

@@ -56,6 +56,7 @@
 #include <QMouseEvent>
 #include <QStyleOptionSlider>
 #include "cueparser.h"
+#include "cmusicbrainzdlg.h"
 #include "helpers.h"
 
 using namespace c2n;
@@ -406,6 +407,7 @@ void MainWindow::applyIconSet()
         {ui->pushInitCD, "cd"},            {ui->pushLoadImg, "cue"},
         {ui->pushEraseMD, "erase"},        {ui->pushSplitDAO, "split"},
         {ui->pushImportCSV, "import"},     {ui->pushExportCSV, "export"},
+        {ui->pushMusicBrainz, "lookup"},
         {ui->pushDownloadMD, "download"},  {ui->pushLoadMD, "md"},
         {ui->pushDisconnectMD, "disconnect"}, {ui->pushWriteTOC, "eject"},
         {ui->pushTransfer, "transfer"},
@@ -1790,6 +1792,96 @@ bool MainWindow::importProject(const QVector<QStringList>& records, const QStrin
     return true;
 }
 
+//--------------------------------------------------------------------------
+//! @brief      find titles on MusicBrainz: for the MD tracks, or (blank MD)
+//!             for the file list
+//--------------------------------------------------------------------------
+void MainWindow::on_pushMusicBrainz_clicked()
+{
+    if (mpNetMD->busy())
+    {
+        return;
+    }
+
+    CCDItemModel* cd = ui->tableViewCD->myModel();
+    const bool hasDisc = (mpMDmodel != nullptr) && !mpMDmodel->discConf()->mDevice.isEmpty()
+                         && (mpMDmodel->discConf()->mDevice != "unknown") && mpNetMD->deviceConnected();
+    const bool forMd = hasDisc && (mdTrackCount() > 0);
+
+    QVector<int> secs;
+    QString hint;
+    nlohmann::json md;
+    if (forMd)
+    {
+        md   = mpMDmodel->exportJson();
+        hint = realTitle(md, "title");
+        for (const auto& t : md["tracks"])
+        {
+            secs.append(jsonInt(t, "secs"));
+        }
+    }
+    else if ((cd != nullptr) && (cd->rowCount() > 0))
+    {
+        const c2n::AudioTracks at = cd->audioTracks();
+        hint = ui->lineCDTitle->text();
+        for (int i = 0; i < at.size(); i++)
+        {
+            secs.append(qRound(static_cast<double>(at[i].mLbCount) / CDIO_CD_FRAMES_PER_SEC));
+        }
+    }
+
+    if (secs.isEmpty())
+    {
+        logMessage(ePopUp::INFORMATION, tr("Find titles"), tr("No tracks: load an MD with tracks or fill the file list."));
+        return;
+    }
+
+    if (forMd && (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
+                  || (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK)))
+    {
+        logMessage(ePopUp::WARNING, tr("Find titles"), tr("The MD can't be written (protected or not writeable)."));
+        return;
+    }
+
+    CMusicBrainzDlg dlg(secs, hint, forMd ? tr("Write titles to MD") : tr("Apply to file list"), this);
+    if (dlg.exec() != QDialog::Accepted)
+    {
+        return;
+    }
+
+    const QStringList titles = dlg.titles();
+    const QString disc       = dlg.discTitle();
+    const int n = qMin(titles.size(), secs.size());
+
+    if (forMd)
+    {
+        CNetMD::TitleImport imp;
+        imp.mDiscTitle = disc.isEmpty() ? realTitle(md, "title") : disc;
+        for (int i = 0; i < n; i++)
+        {
+            imp.mTracks.append({i, titles[i]});
+        }
+        logMessage(ePopUp::INFORMATION, tr("Find titles"),
+                   tr("Writing %n title(s) from MusicBrainz to the MD.", nullptr, n));
+        enableDialogItems(false);
+        mpNetMD->start(imp);
+    }
+    else
+    {
+        for (int i = 0; i < n; i++)
+        {
+            cd->setData(cd->index(i, 0), titles[i], Qt::EditRole);
+        }
+        if (!disc.isEmpty())
+        {
+            ui->lineCDTitle->setText(disc);
+        }
+        ui->tableViewCD->viewport()->update();
+        logMessage(ePopUp::INFORMATION, tr("Find titles"),
+                   tr("%n title(s) from MusicBrainz set in the file list.", nullptr, n));
+    }
+}
+
 void MainWindow::applyMemoTitles()
 {
     CCDItemModel* cd = ui->tableViewCD->myModel();
@@ -2486,6 +2578,7 @@ void MainWindow::enableDialogItems(bool ena)
                  "R1.x / S1.x firmware (e.g. MZ-NE810). Decks are not supported.")
             : tr("Copy the selected tracks (or all) from the MiniDisc to FLAC files"));
         ui->pushImportCSV->setEnabled(ena && hasDisc);
+        ui->pushMusicBrainz->setEnabled(ena && (hasDisc || (ui->tableViewCD->myModel() && ui->tableViewCD->myModel()->rowCount() > 0)));
         ui->pushEraseMD->setEnabled(ena && hasDisc
                                     && (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
                                     && !(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK));
