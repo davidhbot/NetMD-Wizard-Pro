@@ -1850,8 +1850,9 @@ void MainWindow::on_pushMusicBrainz_clicked()
     }
 
     const QStringList titles = dlg.titles();
-    const QString disc       = dlg.discTitle();
-    const int n = qMin(titles.size(), secs.size());
+    const QString disc       = dlg.discTitle();   // empty: keep the disc title
+    const int first          = dlg.startTrack();  // 0-based
+    const int n = qMin(titles.size(), secs.size() - first);
 
     if (forMd)
     {
@@ -1859,7 +1860,7 @@ void MainWindow::on_pushMusicBrainz_clicked()
         imp.mDiscTitle = disc.isEmpty() ? realTitle(md, "title") : disc;
         for (int i = 0; i < n; i++)
         {
-            imp.mTracks.append({i, titles[i]});
+            imp.mTracks.append({first + i, titles[i]});
         }
         logMessage(ePopUp::INFORMATION, tr("Find titles"),
                    tr("Writing %n title(s) from MusicBrainz to the MD.", nullptr, n));
@@ -1870,7 +1871,7 @@ void MainWindow::on_pushMusicBrainz_clicked()
     {
         for (int i = 0; i < n; i++)
         {
-            cd->setData(cd->index(i, 0), titles[i], Qt::EditRole);
+            cd->setData(cd->index(first + i, 0), titles[i], Qt::EditRole);
         }
         if (!disc.isEmpty())
         {

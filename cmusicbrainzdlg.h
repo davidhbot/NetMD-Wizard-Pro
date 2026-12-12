@@ -28,6 +28,7 @@ class QTreeWidget;
 class QLabel;
 class QCheckBox;
 class QPushButton;
+class QSpinBox;
 class QKeyEvent;
 
 //--------------------------------------------------------------------------
@@ -46,6 +47,7 @@ public:
 
     QString discTitle() const;   ///< chosen disc title
     QStringList titles() const;  ///< chosen track titles (in order)
+    int startTrack() const;      ///< first disc track the titles go to (0-based)
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
@@ -76,11 +78,13 @@ private:
     void search();
     void addReleases(const QJsonObject& o, bool withTracks);
     void fillList();
+    void startChanged(int first);
     void showCandidate();
     double score(const Candidate& c) const;   ///< mean length difference (s), < 0: unknown
     static QString credit(const QJsonValue& ac);
 
-    QVector<int>          mSecs;
+    QVector<int>          mAllSecs; ///< all disc tracks
+    QVector<int>          mSecs;    ///< disc tracks from the start track on
     QVector<Candidate>    mCands;
     QNetworkAccessManager* mpNet;
 
@@ -96,5 +100,7 @@ private:
     QLabel*      mpStatus;
     QCheckBox*   mpWithArtist;
     QCheckBox*   mpDiscArtist;
+    QCheckBox*   mpSetDisc;
+    QSpinBox*    mpStart;
     QPushButton* mpApply;
 };

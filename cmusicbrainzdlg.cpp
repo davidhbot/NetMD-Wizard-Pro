@@ -36,6 +36,7 @@
 #include <QSplitter>
 #include <QPalette>
 #include <QKeyEvent>
+#include <QSpinBox>
 #include <algorithm>
 
 namespace
@@ -59,7 +60,7 @@ namespace
 }
 
 CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, const QString& target, QWidget* parent)
-    : QDialog(parent), mSecs(secs), mpNet(new QNetworkAccessManager(this))
+    : QDialog(parent), mAllSecs(secs), mSecs(secs), mpNet(new QNetworkAccessManager(this))
 {
     setWindowTitle(tr("Find titles online (MusicBrainz)"));
     resize(960, 560);
@@ -117,6 +118,13 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     splitter->setStretchFactor(1, 2);
 
     mpStatus     = new QLabel(this);
+    mpStart = new QSpinBox(this);
+    mpStart->setRange(1, qMax(1, secs.size()));
+    mpStart->setValue(1);
+    mpStart->setToolTip(tr("Disc track that gets the first title of the release: to combine several "
+                           "releases on one disc (e.g. album on tracks 1-10, bonus tracks from another release)"));
+    mpSetDisc    = new QCheckBox(tr("Set the disc title"), this);
+    mpSetDisc->setChecked(true);
     mpDiscArtist = new QCheckBox(tr("Disc title: \"Artist - Album\""), this);
     mpWithArtist = new QCheckBox(tr("Track title: \"Artist - Title\" when the track artist differs (compilations)"), this);
     mpDiscArtist->setChecked(true);
@@ -130,7 +138,15 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     lay->addLayout(searchRow);
     lay->addWidget(splitter, 1);
     lay->addWidget(mpStatus);
-    lay->addWidget(mpDiscArtist);
+    auto* optRow = new QHBoxLayout;
+    optRow->addWidget(new QLabel(tr("Titles start at disc track:"), this));
+    optRow->addWidget(mpStart);
+    optRow->addSpacing(20);
+    optRow->addWidget(mpSetDisc);
+    optRow->addSpacing(20);
+    optRow->addWidget(mpDiscArtist);
+    optRow->addStretch(1);
+    lay->addLayout(optRow);
     lay->addWidget(mpWithArtist);
     lay->addWidget(buttons);
 
@@ -142,6 +158,8 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     connect(mpByLength, &QPushButton::clicked, this, &CMusicBrainzDlg::lookupToc);
     connect(mpReleases, &QTreeWidget::currentItemChanged, this, &CMusicBrainzDlg::showCandidate);
     connect(mpWithArtist, &QCheckBox::toggled, this, &CMusicBrainzDlg::showCandidate);
+    connect(mpSetDisc, &QCheckBox::toggled, mpDiscArtist, &QCheckBox::setEnabled);
+    connect(mpStart, QOverload<int>::of(&QSpinBox::valueChanged), this, &CMusicBrainzDlg::startChanged);
 
     const bool lengthsKnown = !mSecs.isEmpty() && (mSecs.size() <= 99)
                               && std::all_of(mSecs.cbegin(), mSecs.cend(), [](int s) { return s > 0; });
@@ -331,13 +349,14 @@ void CMusicBrainzDlg::addReleases(const QJsonObject& o, bool withTracks)
 
 double CMusicBrainzDlg::score(const Candidate& c) const
 {
-    if (!c.mLoaded || (c.mTracks.size() != mSecs.size()))
+    // release must fit into the disc tracks left (from the start track on)
+    if (!c.mLoaded || c.mTracks.isEmpty() || (c.mTracks.size() > mSecs.size()))
     {
         return -1.0;
     }
     double sum = 0;
     int n = 0;
-    for (int i = 0; i < mSecs.size(); i++)
+    for (int i = 0; i < c.mTracks.size(); i++)
     {
         if ((mSecs[i] > 0) && (c.mTracks[i].mMs > 0))
         {
@@ -355,8 +374,10 @@ void CMusicBrainzDlg::fillList()
 {
     auto rank = [this](const Candidate& c) {
         const double s = score(c);
-        if (s >= 0) return s;                                   // 0 .. : length match
-        return (c.mTrackCount == mSecs.size()) ? 1000.0 : 2000.0;
+        // length match first; a release covering fewer tracks ranks a little lower
+        if (s >= 0) return s + 0.2 * (mSecs.size() - c.mTracks.size());
+        if (c.mTrackCount == mSecs.size()) return 1000.0;
+        return (c.mTrackCount < mSecs.size()) ? 1500.0 : 2000.0;
     };
     std::stable_sort(mCands.begin(), mCands.end(), [&](const Candidate& a, const Candidate& b) {
         return rank(a) < rank(b);
@@ -390,6 +411,10 @@ void CMusicBrainzDlg::fillList()
         if (s >= 0)
         {
             match = tr("lengths ±%1 s").arg(s, 0, 'f', 1);
+            if (c.mTracks.size() < mSecs.size())
+            {
+                match += tr(" (%1 of %2)").arg(c.mTracks.size()).arg(mSecs.size());
+            }
         }
         else if (c.mTrackCount == mSecs.size())
         {
@@ -400,7 +425,7 @@ void CMusicBrainzDlg::fillList()
         it->setData(0, Qt::UserRole, i);
         it->setData(0, Qt::UserRole + 1, c.mId);
         it->setData(0, Qt::UserRole + 2, c.mMedium);
-        if (c.mTrackCount != mSecs.size())
+        if (c.mTrackCount > mSecs.size())   // doesn't fit
         {
             for (int col = 0; col < 5; col++)
             {
@@ -497,7 +522,7 @@ void CMusicBrainzDlg::showCandidate()
         {
             disc = mmss(mSecs[i]);
         }
-        auto* it = new QTreeWidgetItem({QString::number(i + 1), title, len, disc});
+        auto* it = new QTreeWidgetItem({QString::number(i + mpStart->value()), title, len, disc});
         const bool off = (i >= c.mTracks.size()) || (i >= mSecs.size())
                          || ((mSecs[i] > 0) && (c.mTracks[i].mMs > 0) && (qAbs(mSecs[i] - c.mTracks[i].mMs / 1000.0) > 5));
         if (off)
@@ -508,10 +533,17 @@ void CMusicBrainzDlg::showCandidate()
         mpTracks->addTopLevelItem(it);
     }
 
-    if (c.mTracks.size() != mSecs.size())
+    const int first = mpStart->value();
+    const int used  = qMin(c.mTracks.size(), mSecs.size());
+    if (c.mTracks.size() > mSecs.size())
     {
-        mpStatus->setText(tr("This release has %1 tracks, the disc %2: only the first %3 titles are used.")
-                          .arg(c.mTracks.size()).arg(mSecs.size()).arg(qMin(c.mTracks.size(), mSecs.size())));
+        mpStatus->setText(tr("This release has %1 tracks, the disc %2 from track %3: only the first %4 titles are used.")
+                          .arg(c.mTracks.size()).arg(mSecs.size()).arg(first).arg(used));
+    }
+    else if ((c.mTracks.size() < mSecs.size()) || (first > 1))
+    {
+        mpStatus->setText(tr("Titles go to disc tracks %1-%2; the other tracks keep their titles.")
+                          .arg(first).arg(first + used - 1));
     }
     else if (mPending == 0)
     {
@@ -534,6 +566,25 @@ void CMusicBrainzDlg::keyPressEvent(QKeyEvent* e)
     QDialog::keyPressEvent(e);
 }
 
+//--------------------------------------------------------------------------
+//! @brief      new start track: compare the releases with the tracks from there
+//--------------------------------------------------------------------------
+void CMusicBrainzDlg::startChanged(int first)
+{
+    mSecs = mAllSecs.mid(first - 1);
+    // a 2nd release on later tracks normally doesn't name the disc
+    mpSetDisc->setChecked(first == 1);
+    const bool lengthsKnown = !mSecs.isEmpty() && (mSecs.size() <= 99)
+                              && std::all_of(mSecs.cbegin(), mSecs.cend(), [](int s) { return s > 0; });
+    mpByLength->setEnabled(lengthsKnown);
+    fillList();
+}
+
+int CMusicBrainzDlg::startTrack() const
+{
+    return mpStart->value() - 1;
+}
+
 QString CMusicBrainzDlg::discTitle() const
 {
     QTreeWidgetItem* cur = mpReleases->currentItem();
@@ -543,6 +594,10 @@ QString CMusicBrainzDlg::discTitle() const
         return QString();
     }
     const Candidate& c = mCands[idx];
+    if (!mpSetDisc->isChecked())
+    {
+        return QString();
+    }
     QString t = c.mTitle;
     if (c.mMediaCount > 1)
     {
