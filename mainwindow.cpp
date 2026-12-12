@@ -858,12 +858,14 @@ void MainWindow::on_pushExportCSV_clicked()
         discTitle = rows[0][4];
     }
 
-    // default name: artist-album-nmdwp.csv ("Artist - Album" disc title)
+    // default name: artist-album-nmdwp.csv (disc title "Artist - Album[ - Suffix]")
     QStringList parts;
     for (const QString& part : (discTitle.isEmpty() ? QString("Disc") : discTitle).split(" - "))
     {
         if (!part.trimmed().isEmpty()) parts << part.trimmed();
     }
+    // only artist and album: a suffix ("Artist - Album - Suffix") is dropped
+    parts = parts.mid(0, 2);
     parts << "nmdwp";
     QString fName = parts.join('-');
     fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
