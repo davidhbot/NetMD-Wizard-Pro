@@ -704,6 +704,31 @@ void MainWindow::fillMDDeviceList()
 // CSV title export / import, compatible with Web MiniDisc Pro
 //--------------------------------------------------------------------------
 namespace {
+    //! transfer mode as stored in a project: the combo text ("SP", "LP2", ...) is the
+    //! same for track and disc at once modes, so DAO modes get a "DAO " prefix
+    QString modeKey(const QComboBox* cb, int idx)
+    {
+        if ((idx < 0) || (idx >= cb->count()))
+        {
+            return QString();
+        }
+        const TransferMode tm(cb->itemData(idx).toInt());
+        return (tm.isDao() ? QString("DAO ") : QString()) + cb->itemText(idx);
+    }
+
+    //! combo index of a stored mode (-1: not supported); old files have no
+    //! "DAO " prefix and mean the track at once mode
+    int findModeKey(const QComboBox* cb, const QString& key)
+    {
+        for (int i = 0; i < cb->count(); i++)
+        {
+            if (modeKey(cb, i).compare(key.trimmed(), Qt::CaseInsensitive) == 0)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
     /// Web MiniDisc Pro CSV header (first entry is written, all are accepted)
     const QVector<QStringList> WMD_CSV_HEADER = {
         {"INDEX"}, {"GROUP RANGE"}, {"GROUP NAME"}, {"GROUP FULL WIDTH NAME"},
@@ -887,7 +912,7 @@ void MainWindow::on_pushExportCSV_clicked()
     if (fromList)
     {
         src  = listSrc;
-        mode = ui->cbxTranferMode->currentText();
+        mode = modeKey(ui->cbxTranferMode, ui->cbxTranferMode->currentIndex());
     }
     else
     {
@@ -897,7 +922,7 @@ void MainWindow::on_pushExportCSV_clicked()
             mdSecs.insert(it.key(), jsonInt(it.value(), "secs"));
         }
         src  = mdSourceFiles(mdSecs);
-        mode = mMdSourcesMode.isEmpty() ? ui->cbxTranferMode->currentText() : mMdSourcesMode;
+        mode = mMdSourcesMode.isEmpty() ? modeKey(ui->cbxTranferMode, ui->cbxTranferMode->currentIndex()) : mMdSourcesMode;
     }
     const QDir csvDir = QFileInfo(fName).absoluteDir();
 
@@ -1656,7 +1681,7 @@ bool MainWindow::importProject(const QVector<QStringList>& records, const QStrin
 
     std::sort(pt.begin(), pt.end(), [](const PTrack& a, const PTrack& b) { return a.mIndex < b.mIndex; });
 
-    const int modeIdx   = ui->cbxTranferMode->findText(modeName);
+    const int modeIdx   = findModeKey(ui->cbxTranferMode, modeName);
     const auto* conf    = mpMDmodel->discConf();
     const bool writable = (conf->mDiscFlags & eDiscFlags::WRITEABLE) && !(conf->mDiscFlags & eDiscFlags::WRITE_LOCK);
     const int base      = mdTrackCount();
@@ -1680,7 +1705,7 @@ bool MainWindow::importProject(const QVector<QStringList>& records, const QStrin
         if (modeIdx < 0)
         {
             text += "\n\n" + tr("This recorder doesn't support the mode %1, the current mode %2 will be used.")
-                              .arg(modeName).arg(ui->cbxTranferMode->currentText());
+                              .arg(modeName).arg(modeKey(ui->cbxTranferMode, ui->cbxTranferMode->currentIndex()));
         }
         if (base > 0)
         {
@@ -2842,7 +2867,7 @@ void MainWindow::on_pushTransfer_clicked()
         // remember the source files: project export after the transfer
         mPendingSrc.clear();
         mPendingBase = mdTrackCount();
-        mPendingMode = ui->cbxTranferMode->currentText();
+        mPendingMode = modeKey(ui->cbxTranferMode, ui->cbxTranferMode->currentIndex());
         if (trks.listType() == c2n::AudioTracks::FILES)
         {
             for (const auto& r : selected)
