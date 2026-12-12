@@ -858,7 +858,14 @@ void MainWindow::on_pushExportCSV_clicked()
         discTitle = rows[0][4];
     }
 
-    QString fName = discTitle.isEmpty() ? QString("Disc") : discTitle;
+    // default name: artist-album-nmdwp.csv ("Artist - Album" disc title)
+    QStringList parts;
+    for (const QString& part : (discTitle.isEmpty() ? QString("Disc") : discTitle).split(" - "))
+    {
+        if (!part.trimmed().isEmpty()) parts << part.trimmed();
+    }
+    parts << "nmdwp";
+    QString fName = parts.join('-');
     fName.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
 
     QSettings set;
