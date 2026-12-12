@@ -161,4 +161,6 @@ target_link_libraries(netmd_wizard
 
 if (WIN32)
     target_link_libraries(netmd_wizard winmm)
+    # exe icon + version info (qmake uses it via RC_FILE)
+    target_sources(netmd_wizard PRIVATE program.rc)
 endif()
