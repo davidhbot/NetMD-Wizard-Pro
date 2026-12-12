@@ -63,6 +63,70 @@
        </widget>
       </item>
       <item>
+           <widget class="QPushButton" name="pushImportCSV">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Import a project (source files, transfer mode, titles and groups: fills the file list and transfers it) or a plain title file from Web MiniDisc Pro (titles only).</string>
+            </property>
+            <property name="text">
+             <string>&amp;Import project</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/import</normaloff>:/buttons/import</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+      <item>
+           <widget class="QPushButton" name="pushExportCSV">
+            <property name="minimumSize">
+             <size>
+              <width>90</width>
+              <height>28</height>
+             </size>
+            </property>
+            <property name="statusTip">
+             <string>Export disc, group and track titles plus the source files and transfer mode (if known) to a CSV file. Web MiniDisc Pro can import its titles.</string>
+            </property>
+            <property name="text">
+             <string>E&amp;xport project</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="icon">
+             <iconset resource="resources.qrc">
+              <normaloff>:/buttons/export</normaloff>:/buttons/export</iconset>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>24</width>
+              <height>24</height>
+             </size>
+            </property>
+            <property name="flat">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+      <item>
        <spacer name="horizontalSpacer_4">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
@@ -440,70 +504,6 @@
             <property name="icon">
              <iconset resource="resources.qrc">
               <normaloff>:/buttons/split</normaloff>:/buttons/split</iconset>
-            </property>
-            <property name="iconSize">
-             <size>
-              <width>24</width>
-              <height>24</height>
-             </size>
-            </property>
-            <property name="flat">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushImportCSV">
-            <property name="minimumSize">
-             <size>
-              <width>90</width>
-              <height>28</height>
-             </size>
-            </property>
-            <property name="statusTip">
-             <string>Import a project (source files, transfer mode, titles and groups: fills the file list and transfers it) or a plain title file from Web MiniDisc Pro (titles only).</string>
-            </property>
-            <property name="text">
-             <string>&amp;Import project</string>
-            </property>
-            <property name="enabled">
-             <bool>false</bool>
-            </property>
-            <property name="icon">
-             <iconset resource="resources.qrc">
-              <normaloff>:/buttons/import</normaloff>:/buttons/import</iconset>
-            </property>
-            <property name="iconSize">
-             <size>
-              <width>24</width>
-              <height>24</height>
-             </size>
-            </property>
-            <property name="flat">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="pushExportCSV">
-            <property name="minimumSize">
-             <size>
-              <width>90</width>
-              <height>28</height>
-             </size>
-            </property>
-            <property name="statusTip">
-             <string>Export disc, group and track titles plus the source files and transfer mode (if known) to a CSV file. Web MiniDisc Pro can import its titles.</string>
-            </property>
-            <property name="text">
-             <string>E&amp;xport project</string>
-            </property>
-            <property name="enabled">
-             <bool>false</bool>
-            </property>
-            <property name="icon">
-             <iconset resource="resources.qrc">
-              <normaloff>:/buttons/export</normaloff>:/buttons/export</iconset>
             </property>
             <property name="iconSize">
              <size>
