@@ -614,11 +614,22 @@ void MainWindow::catchJson(QString j)
             QString title = QJsonDocument::fromJson(j.toUtf8()).object().value("title").toString();
             if (title == "<untitled>") title.clear();
 
-            info = tr("%1-minute disc%2: %n track(s), %3 used, %4 free.", "", dc->mTrkCount)
+            // the used time is the music length (LP tracks count 2x / 4x their disc space),
+            // the free time is disc space in SP: give the free time for each mode
+            const int n = dc->mTrkCount;
+            QString tracks = (n == 0) ? tr("empty") : (n == 1) ? tr("1 track") : tr("%1 tracks").arg(n);
+            if (n > 0)
+            {
+                tracks += tr(" (%1 of music)").arg(mmss(dc->mUsedTime));
+            }
+
+            info = tr("%1-minute disc%2: %3, free: %4 SP / %5 LP2 / %6 LP4.")
                        .arg(kind)
                        .arg(title.isEmpty() ? QString() : QString(" \"%1\"").arg(title))
-                       .arg(mmss(dc->mUsedTime))
-                       .arg(mmss(dc->mFreeTime));
+                       .arg(tracks)
+                       .arg(mmss(dc->mFreeTime))
+                       .arg(mmss(dc->mFreeTime * 2))
+                       .arg(mmss(dc->mFreeTime * 4));
         }
 
         if (info != mLastDiscInfo)
