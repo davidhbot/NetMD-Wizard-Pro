@@ -597,6 +597,40 @@ void MainWindow::catchJson(QString j)
     mpPcm2Mono->setStatusTip(mPcm2Mono ? tr("SP Mono supported by device") : tr("SP Mono not supported by device"));
     mpPcm2Mono->setIcon(mPcm2Mono ? ":label/green" : ":label/red");
 
+    // disc summary: shown when a disc is loaded or its content changed
+    // (reloads are frequent, the same summary isn't repeated)
+    {
+        const auto* dc = mpMDmodel->discConf();
+        QString info;
+        if (dc->mTotTime > 0)
+        {
+            auto mmss = [](int s) {
+                return QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+            };
+            // SP capacity of a blank disc is a bit above its nominal length (74 min -> 74:59)
+            const int     totMin = dc->mTotTime / 60;
+            const QString kind   = (totMin < 66) ? QString("60") : (totMin < 77) ? QString("74")
+                                 : (totMin < 82) ? QString("80") : QString::number(totMin);
+            QString title = QJsonDocument::fromJson(j.toUtf8()).object().value("title").toString();
+            if (title == "<untitled>") title.clear();
+
+            info = tr("%1-minute disc%2: %n track(s), %3 used, %4 free.", "", dc->mTrkCount)
+                       .arg(kind)
+                       .arg(title.isEmpty() ? QString() : QString(" \"%1\"").arg(title))
+                       .arg(mmss(dc->mUsedTime))
+                       .arg(mmss(dc->mFreeTime));
+        }
+
+        if (info != mLastDiscInfo)
+        {
+            mLastDiscInfo = info;
+            if (!info.isEmpty())
+            {
+                logMessage(ePopUp::INFORMATION, tr("Disc loaded"), info);
+            }
+        }
+    }
+
     if (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE))
     {
         // read only disc
@@ -2274,7 +2308,17 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
 
             mpRipper->removeTemp();
             enableDialogItems(true);
-            delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"), tr("Error while track transfer. Sorry!"));
+            if (ret == netmd::NETMDERR_CMD_INVALID)
+            {
+                // the recorder got all data but refused to record it
+                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"),
+                             tr("The recorder refused the track after receiving it: it couldn't write it to the disc. "
+                                "Check the disc: erase it in the recorder or try another MD."));
+            }
+            else
+            {
+                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"), tr("Error while track transfer. Sorry!"));
+            }
             return;
         }
 

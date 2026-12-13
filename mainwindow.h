@@ -528,6 +528,7 @@ private:
     };
     QString            mMemoDisc;   ///< disc title
     QVector<MemoTrack> mMemo;       ///< track titles, sorted
+    QString            mLastDiscInfo; ///< last "disc loaded" summary (shown once per change)
 
     //! give the memorized titles to the files of the file list
     void applyMemoTitles();

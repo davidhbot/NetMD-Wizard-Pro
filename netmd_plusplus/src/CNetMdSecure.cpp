@@ -1046,6 +1046,13 @@ int CNetMdSecure::sendTrack(WireFormat wf, DiskFormat df, uint32_t frames,
             mNetMdThrow(NETMDERR_USB, "Error while secureReceive()!");
         }
 
+        // the device got all data but refuses to record it (disc write error,
+        // bad / dirty disc, ...): report it instead of failing on the short reply
+        if (resp[0] == NetMdStatus::NETMD_STATUS_REJECTED)
+        {
+            mNetMdThrow(NETMDERR_CMD_INVALID, "The device rejected the track after the transfer (disc write error?)");
+        }
+
         NetMDParams capParams;
         const char* capture = "00 01 00 10 01 %>w 00 %?%?%?%?%?%?%?%?%?%? %*";
 
@@ -1511,10 +1518,12 @@ int CNetMdSecure::sendAudioTrack(const std::string& filename, const std::string&
         }
 
         // send to device
-        if (sendTrack(wf, df, frames, packets, packet_length, sessionkey,
-                      trackNo, uuid, new_contentid) != NETMDERR_NO_ERROR)
+        if ((ret = sendTrack(wf, df, frames, packets, packet_length, sessionkey,
+                             trackNo, uuid, new_contentid)) != NETMDERR_NO_ERROR)
         {
-            mNetMdThrow(NETMDERR_CMD_FAILED, "sendTrack() failed!");
+            // keep "rejected by the device" so the caller can tell the user
+            mNetMdThrow((ret == NETMDERR_CMD_INVALID) ? NETMDERR_CMD_INVALID : NETMDERR_CMD_FAILED,
+                        "sendTrack() failed!");
         }
 
         // set initial track title
