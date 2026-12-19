@@ -403,6 +403,13 @@ void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int 
                            : tr(" - track %1 - %2:%3").arg(track + 1).arg(secs / 60).arg(secs % 60, 2, 10, QChar('0'));
     };
 
+    if (opStatus == 0xff24)
+    {
+        // seen on the MZ-NE810 (not in Web MiniDisc's list)
+        setDevStatusText(tr("TOC edit: don't unplug the recorder!"), true);
+        return;
+    }
+
     QString t;
     switch (opStatus)
     {
@@ -3245,7 +3252,7 @@ void MainWindow::checkStopDone()
     {
         msg = tr("Transfer stopped: %n track(s) recorded before the stop.", "", done);
     }
-    msg += " " + tr("If the recorder doesn't answer any more, unplug and re-plug its USB cable.");
+    msg += " " + tr("Wait while the state line shows \"TOC edit\". If the recorder then doesn't answer any more, unplug and re-plug its USB cable.");
     logMessage(ePopUp::WARNING, tr("Stop"), msg);
 
     // show the real content of the MD
