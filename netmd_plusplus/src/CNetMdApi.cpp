@@ -906,9 +906,13 @@ int CNetMdApi::trackBitRate(uint16_t track, AudioEncoding& encoding, uint8_t& ch
         const int qLen = ret;
         ret = NETMDERR_PARAM;
 
-        // the first query after reading the titles may be rejected
-        // (seen on CMT-M333NT/M373NT for track 1): try again
-        for (int attempt = 0; (attempt < 3) && (ret != NETMDERR_NO_ERROR); attempt++)
+        // the query reads the audio contents descriptor: open it for reading
+        // like trackTime() does. Without it the CMT-M333NT/M373NT rejects the
+        // query for the first track (nothing opened the descriptor yet)
+        unsigned char hs[] = {0x00, 0x18, 0x08, 0x10, 0x10, 0x01, 0x01, 0x00};
+        mpNetMd->exchange(hs, sizeof(hs));
+
+        for (int attempt = 0; (attempt < 2) && (ret != NETMDERR_NO_ERROR); attempt++)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(attempt ? 100 : 5));
             response = nullptr;
