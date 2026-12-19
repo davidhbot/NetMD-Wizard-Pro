@@ -543,6 +543,15 @@ private:
     /// DAO: the TOC edit runs (must not be interrupted)
     bool tocEditRunning() const;
 
+    // recorder state line (next to the player)
+    QLabel* mpDevStatus    = nullptr;
+    QTimer* mpStatusTimer  = nullptr;
+    int     mStatusErrors  = 0;
+    int     mLastDisc      = -1;   ///< -1 unknown, 0 no disc, 1 disc
+    void statusTick();
+    void showDevStatus(int err, int opStatus, bool disc, int track, int secs);
+    void setDevStatusText(const QString& text, bool warn = false);
+
     //! give the memorized titles to the files of the file list
     void applyMemoTitles();
 

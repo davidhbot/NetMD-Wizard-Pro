@@ -227,6 +227,19 @@ public:
     int getPosition(uint16_t& track, uint8_t& hour, uint8_t& minute, uint8_t& second, uint8_t& frame);
 
     //--------------------------------------------------------------------------
+    //! @brief      get the operating status of the device (like Web MiniDisc's
+    //!             getDeviceStatus): 0xc5ff ready, 0xc375 playing, 0xc37d paused,
+    //!             0xc33f fast forward, 0xc34f rewind, 0xff23 reading TOC,
+    //!             0xff10 no disc, 0xffff blank disc, 0xff27 ready for transfer
+    //!
+    //! @param[out] opStatus     operating status code
+    //! @param[out] discPresent  a disc is in the device
+    //!
+    //! @return     @ref NetMdErr
+    //--------------------------------------------------------------------------
+    int getOperatingStatus(uint16_t& opStatus, bool& discPresent);
+
+    //--------------------------------------------------------------------------
     //! @brief      Sets the log level.
     //!
     //! @param[in]  severity  The severity

@@ -313,6 +313,60 @@ int CNetMdApi::getPosition(uint16_t& track, uint8_t& hour, uint8_t& minute, uint
 
 
 //--------------------------------------------------------------------------
+//! @brief      get the operating status (see header)
+//--------------------------------------------------------------------------
+int CNetMdApi::getOperatingStatus(uint16_t& opStatus, bool& discPresent)
+{
+    mFLOW(DEBUG);
+    // 1809 8001 0230 8800 0030 8804 00 ff00 00000000
+    unsigned char reqStat[] = {0x00, 0x18, 0x09, 0x80, 0x01, 0x02, 0x30, 0x88, 0x00, 0x00, 0x30,
+                               0x88, 0x04, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00};
+    // 1809 8001 0330 8802 0030 8805 0030 8806 00 ff00 00000000 (playback status 2)
+    unsigned char reqPlay[] = {0x00, 0x18, 0x09, 0x80, 0x01, 0x03, 0x30, 0x88, 0x02, 0x00, 0x30,
+                               0x88, 0x05, 0x00, 0x30, 0x88, 0x06, 0x00, 0xff, 0x00, 0x00, 0x00,
+                               0x00, 0x00};
+    NetMDResp respStat, respPlay;
+
+    mpNetMd->changeDscrtState(CNetMdDev::Descriptor::operatingStatusBlock, CNetMdDev::DscrtAction::openread);
+    int retStat = mpNetMd->exchange(reqStat, sizeof(reqStat), &respStat);
+    int retPlay = mpNetMd->exchange(reqPlay, sizeof(reqPlay), &respPlay);
+    mpNetMd->changeDscrtState(CNetMdDev::Descriptor::operatingStatusBlock, CNetMdDev::DscrtAction::close);
+
+    {
+        std::ostringstream os;
+        os << "status reply (" << retStat << "):";
+        for (int i = 0; (respStat != nullptr) && (i < retStat); i++) os << " " << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(respStat[i]);
+        os << " / playback reply (" << std::dec << retPlay << "):";
+        for (int i = 0; (respPlay != nullptr) && (i < retPlay); i++) os << " " << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(respPlay[i]);
+        mLOG(DEBUG) << os.str();
+    }
+    // replies: <status> <header> <data length:16> <data...>, header 19 / 23 bytes
+    // e.g. MZ-NE810, ready, disc in:
+    //   status:   09 1809 8001 0230 8800 0030 8804 00 1000 00090000 | 0007 | 88 04 00 03 40 ff 40
+    //   playback: 09 1809 8001 0330 8802 0030 8805 0030 8806 00 1000 00080000 | 0006 | 88 06 00 02 c5 ff
+    auto data = [](const NetMDResp& r, int len, int lenPos, int need) -> const uint8_t* {
+        if ((r == nullptr) || (len < (lenPos + 2))) return nullptr;
+        const int dLen = (r[lenPos] << 8) | r[lenPos + 1];
+        return ((dLen >= need) && (len >= (lenPos + 2 + need))) ? (r.get() + lenPos + 2) : nullptr;
+    };
+
+    const uint8_t* st = data(respStat, retStat, 20, 5);
+    const uint8_t* pb = data(respPlay, retPlay, 24, 6);
+    if ((st == nullptr) || (pb == nullptr))
+    {
+        if (retStat < 0) return retStat;
+        if (retPlay < 0) return retPlay;
+        return NETMDERR_CMD_FAILED;
+    }
+
+    // status data[4]: 0x40 disc present, 0x80 no disc
+    discPresent = st[4] != 0x80;
+    // playback status data[4..5]: operating status
+    opStatus    = static_cast<uint16_t>((pb[4] << 8) | pb[5]);
+    return NETMDERR_NO_ERROR;
+}
+
+//--------------------------------------------------------------------------
 //! @brief      cache table of contents
 //!
 //! @return     NetMdErr

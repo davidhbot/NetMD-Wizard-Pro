@@ -92,6 +92,10 @@ CNetMD::CNetMD(QObject *parent)
 
 CNetMD::~CNetMD()
 {
+    if (mpPollThread != nullptr)
+    {
+        mpPollThread->wait();
+    }
     mTReadLog.stop();
     mfLog.close();
 
@@ -266,6 +270,7 @@ void CNetMD::selectDevice(const QString& id)
 void CNetMD::disconnectDevice()
 {
     qInfo() << "Disconnect NetMD device" << mDevName;
+    QMutexLocker devLock(&mDevMtx);
     mpApi->closeDevice();
     mDevName.clear();
     mCanEject = false;
@@ -285,29 +290,43 @@ bool CNetMD::deviceConnected() const
 //--------------------------------------------------------------------------
 int CNetMD::playerPlay()
 {
-    return (busy() || !deviceConnected()) ? -1 : mpApi->play();
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(1500)) return -1;
+    int ret = mpApi->play();
+    mDevMtx.unlock();
+    return ret;
 }
 
 int CNetMD::playerPause()
 {
-    return (busy() || !deviceConnected()) ? -1 : mpApi->pause();
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(1500)) return -1;
+    int ret = mpApi->pause();
+    mDevMtx.unlock();
+    return ret;
 }
 
 int CNetMD::playerStop()
 {
-    return (busy() || !deviceConnected()) ? -1 : mpApi->stop();
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(1500)) return -1;
+    int ret = mpApi->stop();
+    mDevMtx.unlock();
+    return ret;
 }
 
 int CNetMD::playerGotoTrack(int track)
 {
-    return (busy() || !deviceConnected()) ? -1 : mpApi->gotoTrack(static_cast<uint16_t>(track));
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(1500)) return -1;
+    int ret = mpApi->gotoTrack(static_cast<uint16_t>(track));
+    mDevMtx.unlock();
+    return ret;
 }
 
 int CNetMD::playerGotoTime(int track, int secs)
 {
-    if (busy() || !deviceConnected()) return -1;
-    return mpApi->gotoTime(static_cast<uint16_t>(track), static_cast<uint8_t>(secs / 3600),
-                           static_cast<uint8_t>((secs % 3600) / 60), static_cast<uint8_t>(secs % 60), 0);
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(1500)) return -1;
+    int ret = mpApi->gotoTime(static_cast<uint16_t>(track), static_cast<uint8_t>(secs / 3600),
+                              static_cast<uint8_t>((secs % 3600) / 60), static_cast<uint8_t>(secs % 60), 0);
+    mDevMtx.unlock();
+    return ret;
 }
 
 QString CNetMD::deviceReport()
@@ -320,21 +339,63 @@ QString CNetMD::deviceReport()
     {
         return tr("No recorder connected: press (Re)-load MD first.");
     }
+    QMutexLocker devLock(&mDevMtx);
     return QString::fromStdString(mpApi->deviceReport());
 }
 
 int CNetMD::playerPosition(int& track, int& secs)
 {
-    if (busy() || !deviceConnected()) return -1;
+    if (busy() || !deviceConnected() || !mDevMtx.tryLock(500)) return -1;
     uint16_t t = 0;
     uint8_t h = 0, m = 0, s = 0, f = 0;
     int ret = mpApi->getPosition(t, h, m, s, f);
+    mDevMtx.unlock();
     if (ret == 0)
     {
         track = t;
         secs  = h * 3600 + m * 60 + s;
     }
     return ret;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      read the recorder state in a background thread
+//--------------------------------------------------------------------------
+bool CNetMD::pollStatusAsync()
+{
+    if (busy() || (mpPollThread != nullptr) || !deviceConnected())
+    {
+        return false;
+    }
+
+    mpPollThread = QThread::create([this]() {
+        if (!mDevMtx.tryLock())
+        {
+            return;     // a job just started
+        }
+        uint16_t op   = 0;
+        bool     disc = false;
+        int      trk  = -1, secs = -1;
+        const int err = mpApi->getOperatingStatus(op, disc);
+        if ((err == netmd::NETMDERR_NO_ERROR) && disc)
+        {
+            uint16_t t = 0;
+            uint8_t h = 0, m = 0, s = 0, f = 0;
+            if (mpApi->getPosition(t, h, m, s, f) == netmd::NETMDERR_NO_ERROR)
+            {
+                trk  = t;
+                secs = h * 3600 + m * 60 + s;
+            }
+        }
+        mDevMtx.unlock();
+        emit devStatus(err, op, disc, trk, secs);
+    });
+    connect(mpPollThread, &QThread::finished, this, [this]() {
+        mpPollThread->deleteLater();
+        mpPollThread = nullptr;
+    });
+    mpPollThread->start();
+    return true;
 }
 
 //--------------------------------------------------------------------------
@@ -672,6 +733,9 @@ void CNetMD::run()
 {
     // this instance's library log (progress is parsed from it)
     netmd::netmd_pp::setThreadLogStream(&mLogStream);
+
+    // a status poll may still talk to the device: wait for it
+    QMutexLocker devLock(&mDevMtx);
     try
     {
         runJob();

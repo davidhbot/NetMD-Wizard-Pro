@@ -142,6 +142,7 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
     {
         connect(mpNetMD, &CNetMD::progress, ui->progressMDTransfer, &QProgressBar::setValue);
         connect(mpNetMD, &CNetMD::jsonOut, this, &MainWindow::catchJson);
+        connect(mpNetMD, &CNetMD::devStatus, this, &MainWindow::showDevStatus);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::transferFinished);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::netMdJobDone);
 
@@ -188,6 +189,17 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
         // a click anywhere on the time line jumps there (not only page steps)
         ui->sliderPlayPos->installEventFilter(new JumpSliderFilter(ui->sliderPlayPos));
     }
+    // recorder state line, read every second when no job runs
+    mpDevStatus = new QLabel(this);
+    mpDevStatus->setMinimumWidth(260);
+    mpDevStatus->setStatusTip(tr("State of the recorder (read from the device every second)."));
+    ui->horizontalLayoutPlayer->addSpacing(12);
+    ui->horizontalLayoutPlayer->addWidget(mpDevStatus);
+    mpStatusTimer = new QTimer(this);
+    mpStatusTimer->setInterval(1000);
+    connect(mpStatusTimer, &QTimer::timeout, this, &MainWindow::statusTick);
+    mpStatusTimer->start();
+
     mpPlayTimer = new QTimer(this);
     mpPlayTimer->setInterval(700);
     connect(mpPlayTimer, &QTimer::timeout, this, &MainWindow::pollPlayPos);
@@ -321,6 +333,109 @@ void MainWindow::pollPlayPos()
                                  .arg(len / 60).arg(len % 60, 2, 10, QChar('0')));
     }
     updatePlayerUi();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      recorder state line: app state while a job runs, else ask the device
+//--------------------------------------------------------------------------
+void MainWindow::statusTick()
+{
+    if (!mWorkQueue.isEmpty())
+    {
+        if (tocEditRunning())
+        {
+            setDevStatusText(tr("TOC edit: don't unplug the recorder!"), true);
+        }
+        else
+        {
+            setDevStatusText(mStopRequested ? tr("Stopping the transfer...") : tr("PC -> MD transfer"));
+        }
+        return;
+    }
+    if (mpDlProc != nullptr)
+    {
+        setDevStatusText(tr("MD -> PC download"));
+        return;
+    }
+    if (mpNetMD->busy())
+    {
+        setDevStatusText(tr("Recorder busy..."));
+        return;
+    }
+    if (!mpNetMD->deviceConnected())
+    {
+        mLastDisc     = -1;
+        mStatusErrors = 0;
+        setDevStatusText(tr("No recorder"));
+        return;
+    }
+    mpNetMD->pollStatusAsync();
+}
+
+void MainWindow::setDevStatusText(const QString& text, bool warn)
+{
+    mpDevStatus->setText(text);
+    mpDevStatus->setStyleSheet(warn ? "color: rgb(198, 40, 40); font-weight: bold;" : "");
+}
+
+//--------------------------------------------------------------------------
+//! @brief      recorder state read by CNetMD::pollStatusAsync()
+//--------------------------------------------------------------------------
+void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int secs)
+{
+    if (!mWorkQueue.isEmpty() || mpNetMD->busy())
+    {
+        return;     // a job started meanwhile
+    }
+    if (err < 0)
+    {
+        // a recorder writing its TOC doesn't answer
+        if (++mStatusErrors >= 2)
+        {
+            setDevStatusText(tr("The recorder doesn't answer (writing its TOC?): don't unplug it"), true);
+        }
+        return;
+    }
+    mStatusErrors = 0;
+
+    auto pos = [&]() {
+        return (track < 0) ? QString()
+                           : tr(" - track %1 - %2:%3").arg(track + 1).arg(secs / 60).arg(secs % 60, 2, 10, QChar('0'));
+    };
+
+    QString t;
+    switch (opStatus)
+    {
+    case 0xc5ff: t = disc ? tr("Ready") : tr("No disc");         break;
+    case 0xc375: t = disc ? tr("Playing") + pos() : tr("Ready"); break;
+    case 0xc37d: t = tr("Paused") + pos();                       break;
+    case 0xc33f: t = tr("Fast forward") + pos();                 break;
+    case 0xc34f: t = tr("Rewind") + pos();                       break;
+    case 0xff23: t = tr("Reading the TOC...");                   break;
+    case 0xff10: t = tr("No disc");                              break;
+    case 0xffff: t = tr("Blank disc");                           break;
+    case 0xff27: t = tr("Ready for transfer");                   break;
+    default:     t = tr("State 0x%1").arg(opStatus, 4, 16, QChar('0')); break;
+    }
+
+    if (opStatus != 0xff23)     // reading the TOC: wait for the result
+    {
+        const bool discNow = disc && (opStatus != 0xff10);
+        if ((mLastDisc == 0) && discNow && !isBusy())
+        {
+            // disc inserted: load it (shows the "Disc loaded" message)
+            mLastDiscInfo.clear();
+            on_pushLoadMD_clicked();
+        }
+        else if ((mLastDisc == 1) && !discNow)
+        {
+            mLastDiscInfo.clear();
+            logMessage(ePopUp::INFORMATION, tr("Disc"), tr("Disc removed."));
+        }
+        mLastDisc = discNow ? 1 : 0;
+    }
+
+    setDevStatusText(t);
 }
 
 void MainWindow::stopPlayer(bool sendStop)

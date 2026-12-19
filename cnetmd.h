@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <QThread>
+#include <QMutex>
 #include <atomic>
 #include <QFile>
 #include <cstdio>
@@ -229,6 +230,14 @@ public:
     int playerGotoTrack(int track);
     int playerGotoTime(int track, int secs);
     int playerPosition(int& track, int& secs);
+
+    //--------------------------------------------------------------------------
+    //! @brief      read the recorder state in a background thread (never while a
+    //!             job runs); the result comes with the devStatus() signal
+    //!
+    //! @return     false if not started (job running, poll running, no device)
+    //--------------------------------------------------------------------------
+    bool pollStatusAsync();
     QString deviceReport();
 
     /// name of the workspace (tab): log prefix, thread name
@@ -257,6 +266,10 @@ signals:
     //! @param[in]  <unnamed>  json data as string
     //--------------------------------------------------------------------------
     void jsonOut(QString);
+
+    //! recorder state: err < 0 -> no answer; opStatus see netmd++ getOperatingStatus();
+    //! track (0-based) / secs = -1 if unknown
+    void devStatus(int err, int opStatus, bool disc, int track, int secs);
     
     //--------------------------------------------------------------------------
     //! @brief      signal that thread finished
@@ -420,6 +433,10 @@ protected:
 
     /// NetMD API
     netmd::netmd_pp* mpApi;
+
+    /// serializes device access of jobs, player commands and the status poll
+    QMutex   mDevMtx;
+    QThread* mpPollThread = nullptr;
 
     /// mono flag
     bool mMono;
