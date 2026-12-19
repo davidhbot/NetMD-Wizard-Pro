@@ -22,6 +22,7 @@
 #include <QTextCodec>
 #include <iomanip>
 #include "cnetmd.h"
+#include <QRegularExpression>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -861,23 +862,21 @@ void CNetMD::extractPercent()
     if (mfLog.isOpen())
     {
         mLog += QString::fromUtf8(mfLog.readAll());
-        int pos;
 
-        if ((pos = mLog.lastIndexOf(QChar('%'))) > 0)
+        // only the progress lines of the library ("... bytes (42%) transferred",
+        // "Finalizing TOC: 42%"): a debug log has hex dumps whose text column
+        // may show a '%' after a digit
+        static const QRegularExpression rx(R"((?:\((\d{1,3})%\) transferred)|(?:Finalizing TOC: (\d{1,3})%))");
+        QRegularExpressionMatchIterator it = rx.globalMatch(mLog);
+        int percent = -1;
+        while (it.hasNext())
         {
-            int startPos = mLog.lastIndexOf(QRegExp("[^0-9]+"), pos - 1);
-
-            if (startPos > -1)
-            {
-                bool ok;
-                int length  = (pos - 1) - startPos;
-                int percent = mLog.mid(startPos + 1, length).toInt(&ok);
-
-                if (ok)
-                {
-                    emit progress(percent);
-                }
-            }
+            const QRegularExpressionMatch m = it.next();
+            percent = (m.captured(1).isEmpty() ? m.captured(2) : m.captured(1)).toInt();
+        }
+        if (percent > -1)
+        {
+            emit progress(percent);
         }
     }
 }

@@ -903,17 +903,22 @@ int CNetMdApi::trackBitRate(uint16_t track, AudioEncoding& encoding, uint8_t& ch
 
     if (((ret = formatQuery(format, {{track}}, query)) == 19) && (query != nullptr))
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const int qLen = ret;
+        ret = NETMDERR_PARAM;
 
-        if ((mpNetMd->exchange(query.get(), ret, &response) >= 29) && (response != nullptr))
+        // the first query after reading the titles may be rejected
+        // (seen on CMT-M333NT/M373NT for track 1): try again
+        for (int attempt = 0; (attempt < 3) && (ret != NETMDERR_NO_ERROR); attempt++)
         {
-            encoding = static_cast<AudioEncoding>(response[27]);
-            channel  = response[28];
-            ret = NETMDERR_NO_ERROR;
-        }
-        else
-        {
-            ret = NETMDERR_PARAM;
+            std::this_thread::sleep_for(std::chrono::milliseconds(attempt ? 100 : 5));
+            response = nullptr;
+
+            if ((mpNetMd->exchange(query.get(), qLen, &response) >= 29) && (response != nullptr))
+            {
+                encoding = static_cast<AudioEncoding>(response[27]);
+                channel  = response[28];
+                ret = NETMDERR_NO_ERROR;
+            }
         }
     }
     else
