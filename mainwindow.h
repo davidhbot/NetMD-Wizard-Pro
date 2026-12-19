@@ -23,6 +23,7 @@
 #include <QProcess>
 #include <QHash>
 #include <QIcon>
+#include <QTimer>
 #include <QAbstractButton>
 #include "cjacktheripper.h"
 #include "ccddb.h"
@@ -283,6 +284,7 @@ private slots:
     //! @brief      Called when push transfer clicked.
     //--------------------------------------------------------------------------
     void on_pushTransfer_clicked();
+    void checkStopDone();
 
     //--------------------------------------------------------------------------
     //! @brief      rip of one track finsihed
@@ -529,6 +531,17 @@ private:
     QString            mMemoDisc;   ///< disc title
     QVector<MemoTrack> mMemo;       ///< track titles, sorted
     QString            mLastDiscInfo; ///< last "disc loaded" summary (shown once per change)
+    bool               mStopRequested = false;   ///< user stopped the running transfer
+    QTimer*            mpStopTimer    = nullptr; ///< waits for the running steps to end
+    QIcon              mTransferIcon;            ///< transfer button icon (while it shows Stop)
+    bool               mStopShown     = false;   ///< transfer button shows Stop
+
+    /// the transfer button becomes a Stop button while a transfer runs
+    void updateTransferButton();
+    /// ask and stop the running transfer
+    void stopTransfer();
+    /// DAO: the TOC edit runs (must not be interrupted)
+    bool tocEditRunning() const;
 
     //! give the memorized titles to the files of the file list
     void applyMemoTitles();

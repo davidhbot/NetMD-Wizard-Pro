@@ -906,6 +906,15 @@ int CNetMdSecure::transferSongPackets(TrackPackets* packets, size_t fullLength)
     p = packets;
     while (p != nullptr)
     {
+        // cancelled by the user: stop before the next packet. The recorder
+        // only adds the track to the TOC after it got all data.
+        if (mCancel)
+        {
+            mLOG(INFO) << "transfer cancelled after " << total_transferred << " of " << display_length << " bytes";
+            ret = NETMDERR_CANCELLED;
+            break;
+        }
+
         // length + key + iv + data
         if(first_packet)
         {
@@ -1033,9 +1042,10 @@ int CNetMdSecure::sendTrack(WireFormat wf, DiskFormat df, uint32_t frames,
             mNetMdThrow(NETMDERR_USB, "Response doesn't include expected data!");
         }
 
-        if (transferSongPackets(packets, packetLen) != NETMDERR_NO_ERROR)
+        if ((ret = transferSongPackets(packets, packetLen)) != NETMDERR_NO_ERROR)
         {
-            mNetMdThrow(NETMDERR_USB, "Error transferring track packets!");
+            mNetMdThrow((ret == NETMDERR_CANCELLED) ? NETMDERR_CANCELLED : NETMDERR_USB,
+                        "Error transferring track packets!");
         }
 
         // free last response
@@ -1517,12 +1527,18 @@ int CNetMdSecure::sendAudioTrack(const std::string& filename, const std::string&
             frames = override_frames;
         }
 
+        // cancelled while preparing: nothing was sent yet
+        if (mCancel)
+        {
+            mNetMdThrow(NETMDERR_CANCELLED, "transfer cancelled before sending");
+        }
+
         // send to device
         if ((ret = sendTrack(wf, df, frames, packets, packet_length, sessionkey,
                              trackNo, uuid, new_contentid)) != NETMDERR_NO_ERROR)
         {
             // keep "rejected by the device" so the caller can tell the user
-            mNetMdThrow((ret == NETMDERR_CMD_INVALID) ? NETMDERR_CMD_INVALID : NETMDERR_CMD_FAILED,
+            mNetMdThrow(((ret == NETMDERR_CMD_INVALID) || (ret == NETMDERR_CANCELLED)) ? ret : NETMDERR_CMD_FAILED,
                         "sendTrack() failed!");
         }
 

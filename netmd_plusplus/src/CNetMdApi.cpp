@@ -1029,6 +1029,14 @@ int CNetMdApi::sendAudioFile(const std::string& filename, const std::string& tit
 }
 
 //--------------------------------------------------------------------------
+//! @brief      cancel a running sendAudioFile() (thread safe)
+//--------------------------------------------------------------------------
+void CNetMdApi::cancelTransfer(bool cancel)
+{
+    mpSecure->mCancel = cancel;
+}
+
+//--------------------------------------------------------------------------
 //! @brief      is on the fly encoding supported by device
 //!
 //! @return     true if so

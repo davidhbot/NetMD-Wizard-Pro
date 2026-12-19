@@ -489,6 +489,14 @@ public:
     int sendAudioFile(const std::string& filename, const std::string& title, DiskFormat otf);
 
     //--------------------------------------------------------------------------
+    //! @brief      cancel a running sendAudioFile() (thread safe). The transfer
+    //!             stops before the next USB data packet; sendAudioFile() then
+    //!             returns NETMDERR_CANCELLED. The track isn't recorded.
+    //--------------------------------------------------------------------------
+    //! @param[in]  cancel  false clears the request (call before a new transfer)
+    void cancelTransfer(bool cancel = true);
+
+    //--------------------------------------------------------------------------
     //! @brief      Sets the track title.
     //!
     //! @param[in]  trackNo  The track no

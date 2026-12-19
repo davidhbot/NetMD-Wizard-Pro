@@ -30,6 +30,7 @@
 #include "CNetMdDev.hpp"
 #include "CNetMdPatch.h"
 #include <cstdint>
+#include <atomic>
 
 namespace netmd {
 
@@ -549,6 +550,9 @@ class CNetMdSecure
     void undoUSBExecPatch();
 
     CNetMdDev& mNetMd;
+
+    /// set by cancelTransfer(), checked between track packets
+    std::atomic<bool> mCancel{false};
 
     /// patch support class
     CNetMdPatch mPatch;

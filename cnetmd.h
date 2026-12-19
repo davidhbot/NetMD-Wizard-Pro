@@ -219,6 +219,9 @@ public:
     bool homebrew() const { return mHomebrew; }
     QString currentDeviceId() const { return QString::fromStdString(mpApi->getDeviceId()); }
 
+    /// cancel a running track transfer (thread safe); false clears the request
+    void cancelTransfer(bool cancel = true) { mpApi->cancelTransfer(cancel); }
+
     // --- playback on the device (synchronous, only while no job is running)
     int playerPlay();
     int playerPause();

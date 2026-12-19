@@ -274,6 +274,7 @@ enum NetMdErr : int
     NETMDERR_NOT_SUPPORTED = -8,  ///< not supported
     NETMDERR_INTERIM       = -9,  ///< interim
     NETMDERR_AGAIN         = -10, ///< try again
+    NETMDERR_CANCELLED     = -11, ///< cancelled by the user
 };
 
 /// track times
@@ -847,6 +848,14 @@ public:
     //! @return     @ref NetMdErr
     //--------------------------------------------------------------------------
     int sendAudioFile(const std::string& filename, const std::string& title, DiskFormat otf);
+
+    //--------------------------------------------------------------------------
+    //! @brief      cancel a running sendAudioFile() (thread safe). The transfer
+    //!             stops before the next USB data packet; sendAudioFile() then
+    //!             returns NETMDERR_CANCELLED. The track isn't recorded.
+    //--------------------------------------------------------------------------
+    //! @param[in]  cancel  false clears the request (call before a new transfer)
+    void cancelTransfer(bool cancel = true);
 
     //--------------------------------------------------------------------------
     //! @brief      Sets the track title.

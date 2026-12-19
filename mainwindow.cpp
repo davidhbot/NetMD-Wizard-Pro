@@ -2155,6 +2155,12 @@ void MainWindow::mdTitling(CMDTreeModel::ItemRole role, QString title, int no)
 
 void MainWindow::ripFinished()
 {
+    if (mStopRequested || mWorkQueue.isEmpty())
+    {
+        // stopping: start nothing new (checkStopDone() cleans up)
+        return;
+    }
+
     using XEncCmd = CXEnc::XEncCmd;
     XEncCmd xencCmd = mTransferMode.xencCmd(useOtf());
     bool    noEnc   = xencCmd == XEncCmd::NONE;
@@ -2223,6 +2229,11 @@ void MainWindow::ripFinished()
 
 void MainWindow::encodeFinished(bool checkBusy)
 {
+    if (mStopRequested || mWorkQueue.isEmpty())
+    {
+        return;
+    }
+
     if (!checkBusy || !mpXEnc->busy())
     {
         using XEncCmd = CXEnc::XEncCmd;
@@ -2295,6 +2306,20 @@ void MainWindow::encodeFinished(bool checkBusy)
 void MainWindow::transferFinished(bool checkBusy, int ret)
 {
     qInfo() << "checkBusy:" << checkBusy << "ret:" << ret;
+
+    if (mStopRequested && !mWorkQueue.isEmpty())
+    {
+        // stopping: a track sent completely is on the MD, a cancelled one isn't.
+        // Start nothing new (no next track, no TOC edit): checkStopDone() cleans up.
+        for (auto& j : mWorkQueue)
+        {
+            if (j.mStep == WorkStep::TRANSFER)
+            {
+                j.mStep = (ret == 0) ? WorkStep::DONE : WorkStep::FAILED;
+            }
+        }
+        return;
+    }
     if ((!checkBusy || !mpNetMD->busy()) && !mWorkQueue.isEmpty())
     {
         QString labText = tr("MD-Transfer");
@@ -2317,6 +2342,8 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 }
             }
 
+            // the transfer is over: the button shows "Transfer" again
+            mWorkQueue.clear();
             mpRipper->removeTemp();
             enableDialogItems(true);
             if (ret == netmd::NETMDERR_CMD_INVALID)
@@ -2371,8 +2398,9 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 labText = tr("TOC edit");
                 ui->progressMDTransfer->setValue(0);
 
-                // start TOC manipulation
+                // start TOC manipulation (can't be stopped)
                 mpNetMD->start(tocData, useDevReset(), mTransferMode.isMono());
+                updateTransferButton();
             }
             else if (mWorkQueue.at(0).mStep == WorkStep::ENCODED)
             {
@@ -2700,6 +2728,9 @@ void MainWindow::enableDialogItems(bool ena)
     {
         ui->pushTransfer->setEnabled(ena);
     }
+
+    // running transfer: the button is the Stop button
+    updateTransferButton();
 }
 
 void MainWindow::recreateTreeView(const QString &json)
@@ -2845,6 +2876,13 @@ void MainWindow::eraseDisc()
 
 void MainWindow::on_pushTransfer_clicked()
 {
+    if (!mWorkQueue.isEmpty())
+    {
+        // the button shows "Stop" while a transfer runs
+        stopTransfer();
+        return;
+    }
+
     QSettings set;
 
     if (mTransferMode.isDao() && !set.value("dont_show_dao_info", false).toBool())
@@ -2931,12 +2969,172 @@ void MainWindow::on_pushTransfer_clicked()
                                     qRound(r.sibling(r.row(), 1).data(Qt::UserRole).toDouble())});
             }
         }
+        mStopRequested = false;
+        mpNetMD->cancelTransfer(false);
         ripFinished();
+        updateTransferButton();
     }
     else
     {
         mHasPendingProject = false;
     }
+}
+
+//--------------------------------------------------------------------------
+//! @brief      DAO: the TOC edit runs (after the transfer of the disc track)
+//--------------------------------------------------------------------------
+bool MainWindow::tocEditRunning() const
+{
+    return mTransferMode.tocManip() && !mWorkQueue.isEmpty() && (mWorkQueue.at(0).mStep == WorkStep::DONE);
+}
+
+//--------------------------------------------------------------------------
+//! @brief      the transfer button is a Stop button while a transfer runs
+//--------------------------------------------------------------------------
+void MainWindow::updateTransferButton()
+{
+    if (!mWorkQueue.isEmpty())
+    {
+        if (!mStopShown)
+        {
+            mTransferIcon = ui->pushTransfer->icon();
+            mStopShown    = true;
+        }
+        ui->pushTransfer->setIcon(style()->standardIcon(QStyle::SP_MediaStop));
+        ui->pushTransfer->setText(mStopRequested ? tr("  Stopping...") : tr("  &Stop"));
+        ui->pushTransfer->setStatusTip(tocEditRunning()
+            ? tr("The TOC edit runs: it can't be stopped.")
+            : tr("Stop the running transfer (the track being sent isn't recorded)."));
+        ui->pushTransfer->setEnabled(!mStopRequested && !tocEditRunning());
+    }
+    else if (mStopShown)
+    {
+        mStopShown = false;
+        ui->pushTransfer->setIcon(mTransferIcon);
+        ui->pushTransfer->setText(tr("  &Transfer"));
+        ui->pushTransfer->setStatusTip(tr("Transfer all/selected tracks from CD to MD."));
+    }
+}
+
+//--------------------------------------------------------------------------
+//! @brief      ask, then stop the running transfer as fast as possible.
+//!             The USB transfer stops before its next data packet (~1 s);
+//!             a running rip / encode step ends first. The recorder only
+//!             adds a track to the TOC once it got all data: the track
+//!             being sent isn't recorded, the disc isn't touched.
+//--------------------------------------------------------------------------
+void MainWindow::stopTransfer()
+{
+    if (mWorkQueue.isEmpty() || mStopRequested)
+    {
+        return;
+    }
+
+    const QString tocMsg = tr("The TOC edit runs: stopping it could damage the disc. It ends by itself.");
+    if (tocEditRunning())
+    {
+        logMessage(ePopUp::WARNING, tr("Stop"), tocMsg);
+        updateTransferButton();
+        return;
+    }
+
+    QString q = tr("Stop the transfer now?\n\n"
+                   "The track being sent isn't recorded. The tracks already transferred stay on the MiniDisc.\n"
+                   "The disc isn't damaged: the recorder adds a track to its TOC only once it got all of it.");
+    if (mTransferMode.tocManip())
+    {
+        q += "\n\n" + tr("Disc At Once: nothing is recorded and the TOC isn't edited.");
+    }
+
+    if (QMessageBox::question(this, tr("Stop the transfer"), q,
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    {
+        return;
+    }
+
+    // the transfer went on while the question was open
+    if (mWorkQueue.isEmpty() || mStopRequested)
+    {
+        return;
+    }
+    if (tocEditRunning())
+    {
+        logMessage(ePopUp::WARNING, tr("Stop"), tocMsg);
+        updateTransferButton();
+        return;
+    }
+
+    mStopRequested = true;
+    mpNetMD->cancelTransfer();
+    logMessage(ePopUp::INFORMATION, tr("Stop"), tr("Stopping the transfer..."));
+    updateTransferButton();
+
+    if (mpStopTimer == nullptr)
+    {
+        mpStopTimer = new QTimer(this);
+        mpStopTimer->setInterval(200);
+        connect(mpStopTimer, &QTimer::timeout, this, &MainWindow::checkStopDone);
+    }
+    mpStopTimer->start();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      stop requested: clean up once rip, encoder and recorder are idle
+//--------------------------------------------------------------------------
+void MainWindow::checkStopDone()
+{
+    if (mpNetMD->busy() || mpRipper->busy() || mpXEnc->busy())
+    {
+        return;
+    }
+    mpStopTimer->stop();
+
+    const bool dao = mTransferMode.tocManip();
+    int done = 0;
+    for (int i = 0; i < mWorkQueue.size(); i++)
+    {
+        if (mWorkQueue.at(i).mStep == WorkStep::DONE)
+        {
+            // project export: sources of the tracks recorded before the stop
+            if (!dao && (i < mPendingSrc.size()))
+            {
+                mMdSources.insert(mPendingBase + done + 1, mPendingSrc.at(i));
+                mMdSourcesMode = mPendingMode;
+            }
+            done++;
+        }
+    }
+
+    for (auto& j : mWorkQueue)
+    {
+        if (QFile::exists(j.mFileName))
+        {
+            QFile::remove(j.mFileName);
+        }
+    }
+    mWorkQueue.clear();
+    mpRipper->removeTemp();
+    mPendingSrc.clear();
+    mHasPendingProject = false;
+    mStopRequested     = false;
+    mpNetMD->cancelTransfer(false);
+    updateTransferButton();
+
+    QString msg;
+    if (dao)
+    {
+        msg = done ? tr("Transfer stopped after the disc track was recorded: it is on the MD as one track, not split (no TOC edit).")
+                   : tr("Transfer stopped: nothing was recorded.");
+    }
+    else
+    {
+        msg = tr("Transfer stopped: %n track(s) recorded before the stop.", "", done);
+    }
+    msg += " " + tr("If the recorder doesn't answer any more, unplug and re-plug its USB cable.");
+    logMessage(ePopUp::WARNING, tr("Stop"), msg);
+
+    // show the real content of the MD
+    on_pushLoadMD_clicked();
 }
 
 void MainWindow::on_pushAbout_clicked()

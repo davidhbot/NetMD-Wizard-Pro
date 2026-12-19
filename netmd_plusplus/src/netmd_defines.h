@@ -79,6 +79,7 @@ enum NetMdErr : int
     NETMDERR_NOT_SUPPORTED = -8,  ///< not supported
     NETMDERR_INTERIM       = -9,  ///< interim
     NETMDERR_AGAIN         = -10, ///< try again
+    NETMDERR_CANCELLED     = -11, ///< cancelled by the user
 };
 
 /// disk format
