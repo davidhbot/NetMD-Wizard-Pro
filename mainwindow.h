@@ -548,6 +548,8 @@ private:
     QTimer* mpStatusTimer  = nullptr;
     int     mStatusErrors  = 0;
     int     mLastDisc      = -1;   ///< -1 unknown, 0 no disc, 1 disc
+    int     mLastOp        = -1;   ///< last operating status read
+    int     mNotReadyTries = 0;    ///< automatic reloads while the disc isn't read yet
     void statusTick();
     void showDevStatus(int err, int opStatus, bool disc, int track, int secs);
     void setDevStatusText(const QString& text, bool warn = false);

@@ -425,6 +425,8 @@ void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int 
     default:     t = tr("State 0x%1").arg(opStatus, 4, 16, QChar('0')); break;
     }
 
+    mLastOp = opStatus;
+
     if (opStatus != 0xff23)     // reading the TOC: wait for the result
     {
         const bool discNow = disc && (opStatus != 0xff10);
@@ -764,7 +766,45 @@ void MainWindow::catchJson(QString j)
         }
     }
 
-    if (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE))
+    // the recorder is still reading the disc (TOC): no capacity, flags are
+    // meaningless -> don't report "not writeable", reload a bit later
+    const auto* dcf = mpMDmodel->discConf();
+    const bool notReady = (dcf->mTotTime <= 0) && !dcf->mDevice.isEmpty() && (dcf->mDevice != "unknown")
+                          && mpNetMD->deviceConnected();
+    if (!notReady)
+    {
+        mNotReadyTries = 0;
+    }
+    else if (mLastOp == 0xff10)
+    {
+        mNotReadyTries = 0;
+        setDevStatusText(tr("No disc"));
+    }
+    else if (++mNotReadyTries <= 15)
+    {
+        if (mNotReadyTries == 1)
+        {
+            logMessage(ePopUp::INFORMATION, tr("Disc"),
+                       tr("The recorder is still reading the disc: the MD is reloaded automatically."));
+        }
+        QTimer::singleShot(2000, this, [this]() {
+            if (!isBusy() && mWorkQueue.isEmpty() && mpNetMD->deviceConnected())
+            {
+                on_pushLoadMD_clicked();
+            }
+        });
+    }
+    else
+    {
+        mNotReadyTries = 0;
+        logMessage(ePopUp::WARNING, tr("Disc"), tr("No disc, or the recorder can't read it."));
+    }
+
+    if (notReady)
+    {
+        // nothing to say about the disc yet
+    }
+    else if (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE))
     {
         // read only disc
         delayedPopUp(ePopUp::INFORMATION, tr("Information"), tr("The MD in your drive isn't writeable.\n"
