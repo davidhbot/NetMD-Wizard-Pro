@@ -54,6 +54,9 @@
 #include <QStandardPaths>
 #include <QJsonArray>
 #include <QMouseEvent>
+#include <QGraphicsDropShadowEffect>
+#include <QCheckBox>
+#include <QRadioButton>
 #include <QStyleOptionSlider>
 #include "cueparser.h"
 #include "cmusicbrainzdlg.h"
@@ -565,6 +568,50 @@ void MainWindow::applyIconSet()
         {
             b.b->setIcon(mOrigIcons.value(b.b));
             b.b->setIconSize(mOrigIconSizes.value(b.b));
+        }
+    }
+
+    // small round buttons (play, stop, clear list) with the Aero theme
+    for (QWidget* w : {static_cast<QWidget*>(ui->pushClearCD),
+                       static_cast<QWidget*>(ui->pushPlayPause),
+                       static_cast<QWidget*>(ui->pushStopPlay)})
+    {
+        if (glass)
+        {
+            w->setFixedSize(34, 34);
+        }
+        else
+        {
+            w->setMinimumSize((w == ui->pushClearCD) ? QSize(32, 28) : QSize(0, 0));
+            w->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        }
+    }
+    if (glass)
+    {
+        ui->pushClearCD->setIconSize(QSize(22, 22));
+    }
+
+    // a soft drop shadow under every button (Aero theme only)
+    for (QAbstractButton* b : findChildren<QAbstractButton*>())
+    {
+        if (qobject_cast<QCheckBox*>(b) || qobject_cast<QRadioButton*>(b))
+        {
+            continue;
+        }
+        if (glass)
+        {
+            if (qobject_cast<QGraphicsDropShadowEffect*>(b->graphicsEffect()) == nullptr)
+            {
+                auto* sh = new QGraphicsDropShadowEffect(b);
+                sh->setBlurRadius(12);
+                sh->setOffset(0, 3);
+                sh->setColor(QColor(0, 40, 90, 140));
+                b->setGraphicsEffect(sh);
+            }
+        }
+        else if (qobject_cast<QGraphicsDropShadowEffect*>(b->graphicsEffect()) != nullptr)
+        {
+            b->setGraphicsEffect(nullptr);
         }
     }
 }

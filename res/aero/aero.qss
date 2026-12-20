@@ -85,10 +85,10 @@ QGroupBox::title {
 
 /* --- buttons: round glass ----------------------------------------------------- */
 QPushButton {
-    min-height: 22px;
+    min-height: 24px;
     padding: 3px 10px;
     border: none;
-    border-radius: 12px;
+    border-radius: 14px;
     color: #ffffff;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(255,255,255,120), stop:0.47 rgba(132,232,255,70),
@@ -322,3 +322,32 @@ QSplitter::handle { background: rgba(52,164,228,70); border: none; image: none; 
 QSplitter::handle:horizontal { width: 6px; }
 QSplitter::handle:vertical { height: 8px; }
 QSplitter::handle:hover { background: rgba(140,205,255,130); }
+
+/* small round buttons: play, stop, clear list */
+QToolButton#pushPlayPause, QToolButton#pushStopPlay, QPushButton#pushClearCD {
+    min-width: 34px; max-width: 34px;
+    min-height: 34px; max-height: 34px;
+    padding: 0;
+    border-radius: 17px;
+}
+QToolButton#pushPlayPause {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 #e4ffc4, stop:0.47 #84e04e, stop:0.5 #3cb71e, stop:1 #8bef55);
+}
+QToolButton#pushPlayPause:hover {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 #f2ffe2, stop:0.47 #9cee6a, stop:0.5 #4fcc2c, stop:1 #a6f87a);
+}
+QToolButton#pushPlayPause:pressed {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #3aa61f, stop:1 #7fe04c);
+}
+QToolButton#pushStopPlay, QPushButton#pushClearCD {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 rgba(255,255,255,140), stop:0.47 rgba(160,225,255,90),
+                stop:0.5 rgba(45,150,225,110), stop:1 rgba(100,200,255,140));
+}
+QToolButton#pushPlayPause:disabled, QToolButton#pushStopPlay:disabled {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 rgba(255,255,255,90), stop:0.47 rgba(160,225,255,60),
+                stop:0.5 rgba(60,160,230,70), stop:1 rgba(110,205,255,90));
+}
