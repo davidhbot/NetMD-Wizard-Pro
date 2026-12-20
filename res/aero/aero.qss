@@ -62,8 +62,8 @@ QTabBar::close-button { subcontrol-position: right; }
 /* --- tinted blue glass panels ---------------------------------------------- */
 QGroupBox {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 rgba(150,210,255,130), stop:0.05 rgba(70,145,230,105),
-                stop:0.4 rgba(30,100,195,95), stop:1 rgba(15,70,160,120));
+                stop:0 rgba(170,220,255,120), stop:0.05 rgba(100,170,240,85),
+                stop:0.4 rgba(60,135,220,70), stop:1 rgba(40,105,200,90));
     border: 1px solid rgba(255,255,255,140);
     border-radius: 16px;
     margin-top: 14px;
@@ -173,8 +173,8 @@ QTabWidget QToolButton {   /* "+ New tab" corner button */
 
 /* --- lists / tables ---------------------------------------------------------- */
 QTreeView, QTableView, QListWidget, QPlainTextEdit, QTextEdit {
-    background: rgba(10,55,130,95);
-    alternate-background-color: rgba(70,140,225,70);
+    background: rgba(30,95,180,70);
+    alternate-background-color: rgba(110,180,250,55);
     border: 1px solid rgba(255,255,255,120);
     border-radius: 12px;
     gridline-color: rgba(255,255,255,40);

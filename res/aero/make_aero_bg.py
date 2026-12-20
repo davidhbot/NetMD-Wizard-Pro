@@ -4,10 +4,11 @@
 import os
 import sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 src = Image.open(sys.argv[1]).convert("RGB")
+src = ImageEnhance.Brightness(src).enhance(1.15)   # a bit lighter behind the tinted panels
 W = 2560
 H = round(src.height * W / src.width)
 img = src.resize((W, H), Image.LANCZOS).convert("RGBA")
@@ -18,7 +19,7 @@ gb = np.zeros((H - BAR, W, 4))
 gb[..., 0] = 20 + 20 * (1 - tt)
 gb[..., 1] = 70 + 50 * (1 - tt)
 gb[..., 2] = 150 + 50 * (1 - tt)
-gb[..., 3] = 175
+gb[..., 3] = 150
 gb[:3, :, :3] = 255
 gb[:3, :, 3] = 170
 gb[..., :3] = np.clip(gb[..., :3] + (np.exp(-tt / 0.08) * 70)[..., None], 0, 255)
