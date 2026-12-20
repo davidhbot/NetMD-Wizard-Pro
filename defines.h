@@ -175,6 +175,6 @@ constexpr const char* CD_TAB_AERO = R"(#tableViewCD {
     background-position: center fixed;
     background-image: url(:/view/dnd);
     background-attachment: fixed;
-    background-color: rgba(255,255,255,155);
+    background-color: rgba(255,255,255,185);
 })";
 }

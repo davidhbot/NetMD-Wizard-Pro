@@ -3,6 +3,10 @@
         <file alias="aero.qss">res/aero/aero.qss</file>
         <file alias="bg">res/aero/aero_bg.jpg</file>
         <file alias="down">res/aero/aero_down.png</file>
+        <file alias="check_off">res/aero/aero_check_off.png</file>
+        <file alias="check_on">res/aero/aero_check_on.png</file>
+        <file alias="radio_off">res/aero/aero_radio_off.png</file>
+        <file alias="radio_on">res/aero/aero_radio_on.png</file>
     </qresource>
     <qresource prefix="/view">
         <file alias="folder">res/folder.png</file>
