@@ -498,7 +498,7 @@ glow = np.exp(-tt / 0.08) * 70
 gb[..., :3] = np.clip(gb[..., :3] + glow[..., None], 0, 255)
 base.alpha_composite(Image.fromarray(gb.astype(np.uint8), "RGBA"), (0, BAR))
 
-base.convert("RGB").save(os.path.join(HERE, "aero_bg.jpg"), quality=90)
+base.convert("RGB").save(os.path.join(HERE, "aero_bg_scene.jpg"), quality=90)   # alternative drawn scene (aero_bg.jpg is the photo)
 
 # small glossy arrow for combo boxes
 arr = Image.new("RGBA", (24, 24), (0, 0, 0, 0))

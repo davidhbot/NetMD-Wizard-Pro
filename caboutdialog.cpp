@@ -25,10 +25,11 @@ CAboutDialog::CAboutDialog(QWidget *parent) :
     ui(new Ui::CAboutDialog)
 {
     ui->setupUi(this);
-    ui->labelName->setText(QString("%1 %2 (c) Jo2003, %3").arg(c2n::PROGRAM_NAME).arg(GIT_VERSION).arg(__DATE__));
+    ui->labelName->setText(QString("%1 PRO %2 (c) Jo2003, PRO fork by davidhbot, %3").arg(c2n::PROGRAM_NAME).arg(GIT_VERSION).arg(__DATE__));
     QString text =
-R"(<img src=':main/wizard' alt='wizard' width='128' height='128' boarder='0' /><br><b>NetMD Wizard - a tool like Sonys NetMD Simple Burner</b><br>
-Project site: <a style="color: #3499b3; font-weight: bold;" href="https://github.com/Jo2003/cd2netmd_gui">github.com</a>
+R"(<img src=':main/wizard' alt='wizard' width='128' height='128' boarder='0' /><br><b>NetMD Wizard PRO - a tool like Sonys NetMD Simple Burner</b><br>
+PRO fork by <b>davidhbot</b>: <a style="color: #3499b3; font-weight: bold;" href="https://github.com/davidhbot/NetMD-Wizard-Pro">github.com/davidhbot/NetMD-Wizard-Pro</a><br>
+Original project by Jo2003: <a style="color: #3499b3; font-weight: bold;" href="https://github.com/Jo2003/cd2netmd_gui">github.com/Jo2003/cd2netmd_gui</a>
 <br> <br>
 If you like this program, please support me through <a style="color: #3499b3; font-weight: bold;" href="https://paypal.me/Jo2003">Paypal</a>!
 <br> <br>
