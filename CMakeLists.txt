@@ -162,6 +162,8 @@ target_link_libraries(netmd_wizard
 
 if (WIN32)
     target_link_libraries(netmd_wizard winmm)
+    # GUI subsystem: no black console window at start
+    set_target_properties(netmd_wizard PROPERTIES WIN32_EXECUTABLE TRUE)
     # exe icon + version info (qmake uses it via RC_FILE)
     target_sources(netmd_wizard PRIVATE program.rc)
 endif()
