@@ -118,15 +118,26 @@ def city_layer():
     for h, cx, w in towers:
         x0, x1, top = cx - w / 2, cx + w / 2, HY - h
         tone = rng.uniform(0, 1)
-        c_top = (int(200 + 40 * tone), int(236 + 15 * tone), 255)
-        c_bot = (int(90 + 40 * tone), int(165 + 30 * tone), int(215 + 20 * tone))
+        # white frame ...
+        f_top, f_bot = (252, 254, 255), (212, 226, 238)
         for yy in range(int(top), HY + 1):
             t = (yy - top) / max(1, h)
-            c = tuple(int(c_top[i] * (1 - t) + c_bot[i] * t) for i in range(3))
+            c = tuple(int(f_top[i] * (1 - t) + f_bot[i] * t) for i in range(3))
             d.line([(x0, yy), (x1, yy)], fill=c + (255,))
+        # ... around a blue glass curtain wall
+        c_top = (int(170 + 40 * tone), int(220 + 20 * tone), 255)
+        c_bot = (int(60 + 40 * tone), int(140 + 30 * tone), int(205 + 20 * tone))
+        gx0, gx1 = x0 + w * 0.14, x1 - w * 0.14
+        for yy in range(int(top + 4), HY + 1):
+            t = (yy - top) / max(1, h)
+            c = tuple(int(c_top[i] * (1 - t) + c_bot[i] * t) for i in range(3))
+            d.line([(gx0, yy), (gx1, yy)], fill=c + (255,))
+        # lime green neon edges
+        d.line([(x0, top), (x0, HY)], fill=(160, 255, 90, 255), width=2)
+        d.line([(x1, top), (x1, HY)], fill=(160, 255, 90, 200), width=1)
         shape = rng.integers(0, 4)
         if shape == 0:   # rounded dome top
-            d.ellipse([x0, top - w / 2, x1, top + w / 2], fill=c_top + (255,))
+            d.ellipse([x0, top - w / 2, x1, top + w / 2], fill=(245, 250, 255, 255), outline=(160, 255, 90, 255))
         elif shape == 1:  # spire
             d.polygon([(cx - w * 0.15, top), (cx + w * 0.15, top), (cx, top - h * 0.18)], fill=(235, 250, 255, 255))
         elif shape == 2:  # rooftop garden
@@ -140,7 +151,22 @@ def city_layer():
         # green terraces hanging on some towers
         if rng.random() < 0.3:
             for ty in np.arange(top + rng.uniform(10, 30), HY - 8, rng.uniform(30, 55)):
-                d.rectangle([x0 - 2, ty, x1 + 2, ty + 3], fill=(90, 190, 80, 230))
+                d.rectangle([x0 - 2, ty, x1 + 2, ty + 3], fill=(150, 240, 80, 235))
+    # "ring garden" towers: a white column carrying stacked planted rings
+    for rx, rh, rw in [(0.31, 300, 150), (0.82, 240, 120)]:
+        cx = rx * W
+        top = HY - rh
+        d.rectangle([cx - rw * 0.12, top, cx + rw * 0.12, HY], fill=(232, 242, 250, 255))
+        d.rectangle([cx - rw * 0.05, top, cx + rw * 0.05, HY], fill=(110, 175, 230, 255))
+        for k, (scale, dy) in enumerate([(1.0, 0), (0.85, -34), (0.7, -64)]):
+            ew, eh, ey = rw * scale, rw * scale * 0.22, top + dy
+            d.ellipse([cx - ew / 2, ey - eh / 2, cx + ew / 2, ey + eh / 2 + 10], fill=(225, 238, 248, 255))
+            d.ellipse([cx - ew / 2, ey - eh / 2, cx + ew / 2, ey + eh / 2], fill=(250, 253, 255, 255),
+                      outline=(160, 255, 90, 255), width=2)
+            for _ in range(int(ew / 7)):
+                px = rng.uniform(cx - ew * 0.42, cx + ew * 0.42)
+                pr = rng.uniform(4, 9)
+                d.ellipse([px - pr, ey - pr * 1.6, px + pr, ey + pr * 0.2], fill=(int(rng.uniform(50, 110)), int(rng.uniform(150, 200)), 60, 255))
     # wind turbines on both sides
     for tx, th in [(0.17, 120), (0.205, 95), (0.94, 110), (0.97, 85)]:
         bx, by = tx * W, HY
@@ -221,20 +247,20 @@ base = Image.alpha_composite(base, fl)
 
 
 # --- late-90s beige computer sitting in the grass (bottom left) -----------------
-def beige_box(d, box, radius, light=(236, 230, 210), dark=(196, 188, 160)):
+def beige_box(d, box, radius, light=(250, 252, 254), dark=(208, 218, 228)):
     x0, y0, x1, y1 = box
     for i in range(int(y1 - y0)):
         t = i / max(1, (y1 - y0))
         c = tuple(int(light[k] * (1 - t) + dark[k] * t) for k in range(3))
         d.line([(x0 + (radius if i < radius else 0), y0 + i), (x1 - (radius if i < radius else 0), y0 + i)], fill=c + (255,))
-    d.rounded_rectangle(box, radius=radius, outline=(160, 152, 125, 255), width=2)
+    d.rounded_rectangle(box, radius=radius, outline=(165, 178, 190, 255), width=2)
 
 
 def retro_pc():
     S = Image.new("RGBA", (640, 520), (0, 0, 0, 0))
     d = ImageDraw.Draw(S)
     # CRT body (deep back) and front bezel
-    beige_box(d, (60, 20, 390, 330), 18, (222, 216, 194), (180, 172, 146))
+    beige_box(d, (60, 20, 390, 330), 18, (232, 238, 244), (186, 198, 210))
     beige_box(d, (30, 30, 380, 350), 16)
     # screen: teal desktop, one window, taskbar
     sx0, sy0, sx1, sy1 = 64, 60, 346, 286
@@ -270,45 +296,78 @@ def retro_pc():
     gl = Image.fromarray((np.asarray(gl).astype(np.uint16) * np.asarray(clip) // 255).astype(np.uint8))
     S.alpha_composite(Image.merge("RGBA", (Image.new("L", S.size, 255),) * 3 + (gl,)))
     # bezel details: logo plate, power button + green LED, vents
-    d.rectangle((70, 312, 150, 322), fill=(205, 198, 175, 255))
-    d.ellipse((330, 308, 348, 326), fill=(210, 204, 182, 255), outline=(150, 142, 115, 255))
+    d.rectangle((70, 312, 150, 322), fill=(220, 228, 236, 255))
+    d.ellipse((330, 308, 348, 326), fill=(230, 236, 242, 255), outline=(160, 172, 184, 255))
     d.ellipse((310, 314, 316, 320), fill=(90, 230, 90, 255))
     # stand
     beige_box(d, (140, 350, 290, 372), 6)
     beige_box(d, (110, 370, 320, 392), 8)
     # tower case to the right, with floppy and CD drive
     beige_box(d, (420, 120, 560, 470), 10)
-    beige_box(d, (436, 146, 544, 176), 4, (226, 220, 198), (200, 192, 166))
+    beige_box(d, (436, 146, 544, 176), 4, (236, 242, 248), (206, 216, 226))
     d.line([(446, 162), (534, 162)], fill=(90, 85, 70, 255), width=3)
-    beige_box(d, (436, 190, 544, 214), 4, (226, 220, 198), (200, 192, 166))
+    beige_box(d, (436, 190, 544, 214), 4, (236, 242, 248), (206, 216, 226))
     d.rectangle((470, 198, 512, 204), fill=(80, 76, 64, 255))
-    d.ellipse((480, 250, 500, 270), fill=(210, 204, 182, 255), outline=(150, 142, 115, 255))
+    d.ellipse((480, 250, 500, 270), fill=(230, 236, 242, 255), outline=(160, 172, 184, 255))
     for k in range(8):
-        d.line([(448, 330 + k * 12), (532, 330 + k * 12)], fill=(170, 162, 136, 255), width=3)
+        d.line([(448, 330 + k * 12), (532, 330 + k * 12)], fill=(180, 192, 204, 255), width=3)
     # keyboard in front
     beige_box(d, (40, 420, 380, 470), 8)
     for r in range(3):
         for c in range(16):
             kx, ky = 52 + c * 20, 428 + r * 13
-            d.rectangle((kx, ky, kx + 16, ky + 9), fill=(232, 228, 210, 255), outline=(175, 168, 140, 255))
+            lime = (r + c) % 4 == 0 or (r == 2 and 5 <= c <= 10)
+            d.rectangle((kx, ky, kx + 16, ky + 9), fill=(140, 225, 80, 255) if lime else (245, 248, 250, 255),
+                        outline=(120, 160, 120, 255) if lime else (180, 190, 200, 255))
+    return S
+
+
+def md_player():
+    """portable MiniDisc player, silver, lid with a window showing the disc"""
+    S = Image.new("RGBA", (260, 200), (0, 0, 0, 0))
+    d = ImageDraw.Draw(S)
+    beige_box(d, (10, 30, 250, 190), 26, (238, 242, 248), (170, 182, 196))
+    beige_box(d, (22, 20, 238, 168), 24, (250, 252, 255), (200, 210, 222))
+    # lid window with a MiniDisc cartridge (square, metal shutter, label)
+    d.rounded_rectangle((52, 34, 172, 154), radius=12, fill=(150, 200, 235, 255), outline=(120, 140, 160, 255), width=2)
+    d.rounded_rectangle((62, 44, 162, 144), radius=6, fill=(40, 120, 200, 255))
+    d.rectangle((92, 44, 132, 96), fill=(205, 212, 220, 255), outline=(140, 150, 160, 255))
+    d.rectangle((68, 112, 156, 138), fill=(245, 250, 255, 255))
+    d.line([(74, 120), (140, 120)], fill=(80, 170, 60, 255), width=3)
+    d.line([(74, 129), (122, 129)], fill=(120, 130, 140, 255), width=2)
+    # side LCD and buttons
+    d.rounded_rectangle((184, 46, 228, 78), radius=5, fill=(150, 235, 120, 255), outline=(90, 140, 90, 255))
+    d.line([(190, 56), (220, 56)], fill=(40, 90, 40, 255), width=2)
+    d.line([(190, 66), (210, 66)], fill=(40, 90, 40, 255), width=2)
+    for k in range(3):
+        d.ellipse((186 + k * 15, 96, 198 + k * 15, 108), fill=(235, 240, 246, 255), outline=(150, 160, 172, 255))
+    d.ellipse((196, 118, 216, 138), fill=(140, 225, 80, 255), outline=(90, 150, 60, 255))
     return S
 
 
 pc = retro_pc()
-pc = pc.resize((int(pc.width * 0.82), int(pc.height * 0.82)), Image.LANCZOS)
-px, py = 40, H - pc.height - 18
+pc = pc.resize((int(pc.width * 0.66), int(pc.height * 0.66)), Image.LANCZOS)
+BAR = int(H * 0.845)          # top of the glass bar at the bottom
+px, py = 50, BAR - pc.height - 14
 shadow = Image.new("RGBA", (pc.width + 120, 80), (0, 0, 0, 0))
 ImageDraw.Draw(shadow).ellipse((0, 10, pc.width + 110, 70), fill=(20, 60, 20, 110))
 shadow = shadow.filter(ImageFilter.GaussianBlur(14))
 base.alpha_composite(shadow, (px - 40, py + pc.height - 50))
 base.alpha_composite(pc, (px, py))
+mdp = md_player().rotate(8, expand=True, resample=Image.BICUBIC)
+mdp = mdp.resize((int(mdp.width * 0.8), int(mdp.height * 0.8)), Image.LANCZOS)
+mx, my = px + pc.width - 10, BAR - mdp.height - 6
+sh2 = Image.new("RGBA", (mdp.width + 60, 60), (0, 0, 0, 0))
+ImageDraw.Draw(sh2).ellipse((0, 8, mdp.width + 50, 52), fill=(20, 60, 20, 110))
+base.alpha_composite(sh2.filter(ImageFilter.GaussianBlur(10)), (mx - 20, my + mdp.height - 40))
+base.alpha_composite(mdp, (mx, my))
 # a few tall grass blades in front of the computer so it sits *in* the meadow
 fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 dfg = ImageDraw.Draw(fg)
 for _ in range(500):
-    bx = rng.uniform(px - 30, px + pc.width + 30)
-    by = H + 4
-    ln = rng.uniform(20, 75)
+    bx = rng.uniform(px - 30, px + pc.width + 230)
+    by = BAR + rng.uniform(-4, 30)
+    ln = rng.uniform(15, 55)
     g = rng.uniform(0, 1)
     dfg.line([(bx, by), (bx + rng.normal(0.2, 0.4) * ln, by - ln)], fill=(int(70 + 100 * g), int(150 + 80 * g), int(40 + 30 * g), 235), width=2)
 base.alpha_composite(fg)
@@ -359,6 +418,34 @@ for _ in range(55):
     base.alpha_composite(b, (int(cx - r - 2), int(cy - r - 2)))
 
 
+# --- close-up grass blades with dew drops (right side) -------------------------
+cg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+dc = ImageDraw.Draw(cg)
+drops = []
+for _ in range(140):
+    bx = rng.uniform(0.50, 1.05) * W
+    ln = rng.uniform(160, 460) * (0.5 + 0.5 * (bx / W))
+    wd = rng.uniform(6, 16)
+    bend = rng.normal(-0.35, 0.25) * ln
+    t = np.linspace(0, 1, 24)
+    cxs = bx + bend * t ** 2
+    cys = H + 10 - ln * t
+    half = wd * (1 - t) ** 0.9 / 2 + 0.5
+    pts = [(cx - hw, cy) for cx, cy, hw in zip(cxs, cys, half)] + \
+          [(cx + hw, cy) for cx, cy, hw in zip(cxs[::-1], cys[::-1], half[::-1])]
+    g = rng.uniform(0, 1)
+    dc.polygon(pts, fill=(int(60 + 90 * g), int(150 + 80 * g), int(30 + 40 * g), 245))
+    dc.line(list(zip(cxs - half * 0.3, cys)), fill=(220, 255, 170, 110), width=1)   # light edge
+    if rng.random() < 0.35:
+        k = int(rng.uniform(6, 18))
+        drops.append((cxs[k], cys[k], rng.uniform(4, 10)))
+cg = cg.filter(ImageFilter.GaussianBlur(0.6))
+base.alpha_composite(cg)
+for dx, dy, dr in drops:
+    b = bubble(int(dr))
+    base.alpha_composite(b, (int(dx - dr - 2), int(dy - dr - 2)))
+
+
 # --- fresh green leaves ------------------------------------------------------
 def leaf(length, width):
     s = int(length * 1.1)
@@ -398,12 +485,25 @@ for (cx, cy, ln, wd, rot, blur) in [(W - 210, -40, 420, 150, -140, 1.5), (W - 60
     base.alpha_composite(sh, (int(cx - lf.width / 2 + 12), int(cy - lf.height / 2 + 16)))
     base.alpha_composite(lf, (int(cx - lf.width / 2), int(cy - lf.height / 2)))
 
+# --- glass "player bar" along the bottom (behind the progress bars) ------------
+gb = np.zeros((H - BAR, W, 4))
+tt = np.linspace(0, 1, H - BAR)[:, None]
+gb[..., 0] = 20 + 20 * (1 - tt)
+gb[..., 1] = 70 + 50 * (1 - tt)
+gb[..., 2] = 150 + 50 * (1 - tt)
+gb[..., 3] = 195
+gb[:3, :, :3] = 255
+gb[:3, :, 3] = 170
+glow = np.exp(-tt / 0.08) * 70
+gb[..., :3] = np.clip(gb[..., :3] + glow[..., None], 0, 255)
+base.alpha_composite(Image.fromarray(gb.astype(np.uint8), "RGBA"), (0, BAR))
+
 base.convert("RGB").save(os.path.join(HERE, "aero_bg.jpg"), quality=90)
 
 # small glossy arrow for combo boxes
 arr = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
 da = ImageDraw.Draw(arr)
-da.polygon([(6, 9), (18, 9), (12, 16)], fill=(30, 90, 160, 255))
+da.polygon([(6, 9), (18, 9), (12, 16)], fill=(255, 255, 255, 255))
 arr.save(os.path.join(HERE, "aero_down.png"))
 
 
