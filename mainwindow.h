@@ -488,6 +488,7 @@ private:
 
     //! glass icon set with the Aero theme, original icons otherwise
     void applyIconSet();
+    void setPlayerIcons();
 
     //--------------------------------------------------------------------------
     // projects: Web MiniDisc Pro CSV + source files + transfer mode
@@ -569,6 +570,7 @@ private:
 
     /// own wait animation (the settings one is shared)
     QMovie* mpWaitAni = nullptr;
+    QObject* mpBtnShadow = nullptr;   ///< text shadow painter for push buttons (Aero)
 
     bool useOtf() const;
     bool useDevReset() const;

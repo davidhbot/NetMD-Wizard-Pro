@@ -7,6 +7,9 @@
         <file alias="check_on">res/aero/aero_check_on.png</file>
         <file alias="radio_off">res/aero/aero_radio_off.png</file>
         <file alias="radio_on">res/aero/aero_radio_on.png</file>
+        <file alias="play">res/aero/aero_play.png</file>
+        <file alias="pause">res/aero/aero_pause.png</file>
+        <file alias="stop">res/aero/aero_stop.png</file>
     </qresource>
     <qresource prefix="/view">
         <file alias="folder">res/folder.png</file>

@@ -11,6 +11,11 @@
 #include <QPainter>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QEvent>
+#include <QImage>
+#include <QPushButton>
+#include <QStyleOptionButton>
+#include <QStylePainter>
 
 //------------------------------------------------------------------------------
 //! @brief  item delegate that draws a soft dark shadow under the item text
@@ -79,5 +84,65 @@ public:
         p->setPen(c);
         p->drawText(r, al, text);
         p->restore();
+    }
+};
+
+//------------------------------------------------------------------------------
+//! @brief  event filter for push buttons: paints the label (icon + text) over
+//!         a soft dark copy of itself, so the white text gets a shadow
+//!         (style sheets have no text-shadow)
+//------------------------------------------------------------------------------
+class ButtonTextShadowFilter : public QObject
+{
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject* o, QEvent* e) override
+    {
+        if ((e->type() != QEvent::Paint) || !ShadowTextDelegate::enabled())
+        {
+            return QObject::eventFilter(o, e);
+        }
+        auto* b = qobject_cast<QPushButton*>(o);
+        if ((b == nullptr) || b->text().isEmpty() || !b->isEnabled())
+        {
+            return QObject::eventFilter(o, e);
+        }
+
+        QStyleOptionButton opt;
+        opt.initFrom(b);
+        opt.features = QStyleOptionButton::None;
+        if (b->isFlat())        opt.features |= QStyleOptionButton::Flat;
+        if (b->menu())          opt.features |= QStyleOptionButton::HasMenu;
+        if (b->isDefault())     opt.features |= QStyleOptionButton::DefaultButton;
+        if (b->autoDefault())   opt.features |= QStyleOptionButton::AutoDefaultButton;
+        if (b->isDown())        opt.state |= QStyle::State_Sunken;
+        if (b->isChecked())     opt.state |= QStyle::State_On;
+        if (!b->isFlat() && !b->isDown()) opt.state |= QStyle::State_Raised;
+        opt.text     = b->text();
+        opt.icon     = b->icon();
+        opt.iconSize = b->iconSize();
+
+        QStylePainter p(b);
+        p.drawControl(QStyle::CE_PushButtonBevel, opt);
+
+        // label into an image, then a dark, offset copy of it under the real one
+        const qreal dpr = b->devicePixelRatioF();
+        QImage lab(b->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+        lab.setDevicePixelRatio(dpr);
+        lab.fill(Qt::transparent);
+        {
+            QPainter lp(&lab);
+            b->style()->drawControl(QStyle::CE_PushButtonLabel, &opt, &lp, b);
+        }
+        QImage sh(lab);
+        {
+            QPainter sp(&sh);
+            sp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            sp.fillRect(sh.rect(), QColor(0, 35, 80, b->isEnabled() ? 150 : 60));
+        }
+        p.drawImage(QPointF(1, 1), sh);
+        p.drawImage(QPointF(0, 0), lab);
+        return true;
     }
 };

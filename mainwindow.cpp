@@ -56,6 +56,7 @@
 #include <QMouseEvent>
 #include <QGraphicsDropShadowEffect>
 #include "shadowtextdelegate.h"
+#include <QLabel>
 #include <QCheckBox>
 #include <QRadioButton>
 #include <QStyleOptionSlider>
@@ -466,6 +467,15 @@ void MainWindow::stopPlayer(bool sendStop)
     updatePlayerUi();
 }
 
+//! play / pause / stop icons: white glyphs in glass bubbles with the Aero theme
+void MainWindow::setPlayerIcons()
+{
+    const bool glass = (mpSettings != nullptr) && (mpSettings->theme() == SettingsDlg::Theme::AERO);
+    const char* pre  = glass ? ":/aero/" : ":/buttons/";
+    ui->pushPlayPause->setIcon(QIcon(QString("%1%2").arg(pre).arg(mPlaying ? "pause" : "play")));
+    ui->pushStopPlay->setIcon(QIcon(QString("%1stop").arg(pre)));
+}
+
 void MainWindow::updatePlayerUi()
 {
     const bool ok = mpNetMD->deviceConnected() && !mpNetMD->busy() && (mpMDmodel != nullptr)
@@ -473,7 +483,7 @@ void MainWindow::updatePlayerUi()
     ui->pushPlayPause->setEnabled(ok);
     ui->pushStopPlay->setEnabled(ok && mPlayerActive);
     ui->sliderPlayPos->setEnabled(ok && mPlayerActive);
-    ui->pushPlayPause->setIcon(QIcon(mPlaying ? ":/buttons/pause" : ":/buttons/play"));
+    setPlayerIcons();
     ui->labPlayTrack->setText(mPlayerActive ? mdTrackTitle(mPlayTrack) : QString("-"));
 }
 
@@ -572,10 +582,39 @@ void MainWindow::applyIconSet()
         }
     }
 
-    // soft shadow under the track titles of both lists
+    // soft shadow under the texts: lists, log, buttons and labels
     ShadowTextDelegate::enabled() = glass;
+    if (mpBtnShadow == nullptr)
+    {
+        mpBtnShadow = new ButtonTextShadowFilter(this);
+        ui->listMessages->setItemDelegate(new ShadowTextDelegate(ui->listMessages));
+        for (QPushButton* pb : findChildren<QPushButton*>())
+        {
+            pb->installEventFilter(mpBtnShadow);
+        }
+    }
     ui->tableViewCD->viewport()->update();
     ui->treeView->viewport()->update();
+    ui->listMessages->viewport()->update();
+    for (QLabel* l : findChildren<QLabel*>())
+    {
+        if (glass)
+        {
+            if (l->graphicsEffect() == nullptr)
+            {
+                auto* sh = new QGraphicsDropShadowEffect(l);
+                sh->setBlurRadius(4);
+                sh->setOffset(1, 1);
+                sh->setColor(QColor(0, 35, 80, 170));
+                l->setGraphicsEffect(sh);
+            }
+        }
+        else if (qobject_cast<QGraphicsDropShadowEffect*>(l->graphicsEffect()) != nullptr)
+        {
+            l->setGraphicsEffect(nullptr);
+        }
+    }
+    setPlayerIcons();
 
     // small round buttons (play, stop, clear list) with the Aero theme
     for (QWidget* w : {static_cast<QWidget*>(ui->pushClearCD),
@@ -584,7 +623,7 @@ void MainWindow::applyIconSet()
     {
         if (glass)
         {
-            w->setFixedSize(34, 34);
+            w->setFixedSize((w == ui->pushClearCD) ? QSize(32, 32) : QSize(34, 34));
         }
         else
         {
@@ -595,6 +634,13 @@ void MainWindow::applyIconSet()
     if (glass)
     {
         ui->pushClearCD->setIconSize(QSize(22, 22));
+        ui->pushPlayPause->setIconSize(QSize(32, 32));
+        ui->pushStopPlay->setIconSize(QSize(32, 32));
+    }
+    else
+    {
+        ui->pushPlayPause->setIconSize(QSize(24, 24));
+        ui->pushStopPlay->setIconSize(QSize(24, 24));
     }
 
     // a soft drop shadow under every button (Aero theme only)

@@ -325,32 +325,31 @@ QSplitter::handle:vertical { height: 8px; }
 QSplitter::handle:hover { background: rgba(140,205,255,130); }
 
 /* small round buttons: play, stop, clear list */
-QToolButton#pushPlayPause, QToolButton#pushStopPlay, QPushButton#pushClearCD {
+/* play / stop: the icon itself is the glass bubble (green play, grey pause,
+   clear stop), so the button draws nothing around it */
+QToolButton#pushPlayPause, QToolButton#pushStopPlay,
+QToolButton#pushPlayPause:hover, QToolButton#pushStopPlay:hover,
+QToolButton#pushPlayPause:pressed, QToolButton#pushStopPlay:pressed,
+QToolButton#pushPlayPause:disabled, QToolButton#pushStopPlay:disabled {
     min-width: 34px; max-width: 34px;
     min-height: 34px; max-height: 34px;
     padding: 0;
-    border-radius: 16px;
+    border: none;
+    background: transparent;
 }
-QToolButton#pushPlayPause {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 #e4ffc4, stop:0.47 #84e04e, stop:0.5 #3cb71e, stop:1 #8bef55);
+QToolButton#pushPlayPause:pressed, QToolButton#pushStopPlay:pressed {
+    padding-top: 2px;
 }
-QToolButton#pushPlayPause:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 #f2ffe2, stop:0.47 #9cee6a, stop:0.5 #4fcc2c, stop:1 #a6f87a);
-}
-QToolButton#pushPlayPause:pressed {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #3aa61f, stop:1 #7fe04c);
-}
-QToolButton#pushStopPlay, QPushButton#pushClearCD {
+
+/* clear list: round glass button */
+QPushButton#pushClearCD {
+    min-width: 32px; max-width: 32px;
+    min-height: 32px; max-height: 32px;
+    padding: 0;
+    border-radius: 15px;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(255,255,255,140), stop:0.47 rgba(160,225,255,90),
                 stop:0.5 rgba(45,150,225,110), stop:1 rgba(100,200,255,140));
-}
-QToolButton#pushPlayPause:disabled, QToolButton#pushStopPlay:disabled {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 rgba(255,255,255,90), stop:0.47 rgba(160,225,255,60),
-                stop:0.5 rgba(60,160,230,70), stop:1 rgba(110,205,255,90));
 }
 
 /* the big Transfer button keeps its height, as a fat pill */
