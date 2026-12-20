@@ -1,5 +1,5 @@
-# Builds the macOS version (Intel x86_64: runs natively on Intel Macs and
-# through Rosetta on Apple Silicon) and attaches the .dmg to the release.
+# Builds the macOS versions (Apple Silicon and Intel) and attaches the .dmg
+# files to the release.
 name: macOS build
 
 on:
@@ -17,10 +17,21 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15            # Apple Silicon (M1, M2, ...)
+            arch: AppleSilicon
+            node: arm64
+          - runner: macos-15-intel      # Intel Macs
+            arch: Intel
+            node: x64
+    runs-on: ${{ matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,8 +39,16 @@ jobs:
 
       - name: Dependencies
         run: |
-          brew install qt@5 libcdio libcdio-paranoia taglib libusb libgcrypt libsndfile pkg-config
-          echo "/usr/local/opt/qt@5/bin" >> "$GITHUB_PATH"
+          PKGS="qt@5 libcdio libcdio-paranoia taglib libusb libgcrypt libsndfile pkg-config"
+          # on Intel (Homebrew tier 3) a side formula may fail to link: check what we need instead
+          brew install $PKGS || true
+          brew list --versions $PKGS
+          for p in $PKGS; do brew list --versions "$p" >/dev/null || { echo "missing $p"; exit 1; }; done
+          BP="$(brew --prefix)"
+          echo "BP=$BP" >> "$GITHUB_ENV"
+          echo "$BP/opt/qt@5/bin" >> "$GITHUB_PATH"
+          echo "CPATH=$BP/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$BP/lib" >> "$GITHUB_ENV"
 
       - name: Version
         id: ver
@@ -49,9 +68,9 @@ jobs:
 
       - name: Build app
         run: |
-          export PKG_CONFIG_PATH="$PWD/deps/lib/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/opt/qt@5/lib/pkgconfig"
+          export PKG_CONFIG_PATH="$PWD/deps/lib/pkgconfig:$BP/lib/pkgconfig:$BP/opt/qt@5/lib/pkgconfig"
           cmake -S . -B build_mac -DCMAKE_BUILD_TYPE=Release \
-                -DCMAKE_PREFIX_PATH="/usr/local/opt/qt@5" \
+                -DCMAKE_PREFIX_PATH="$BP/opt/qt@5" \
                 -DAPP_VERSION="${{ steps.ver.outputs.ver }}"
           cmake --build build_mac -j4
 
@@ -62,15 +81,26 @@ jobs:
           mkdir -p "$APP/Contents/Resources/help" "$MACOS/toolchain"
           cp help/*.png help/*.html "$APP/Contents/Resources/help/" 2>/dev/null || true
 
-          # encoders (prebuilt for macOS)
-          cp prebuilt/mac/bin/atracdenc "$MACOS/"
+          # ATRAC encoder: built natively, the prebuilt (Intel) one as fallback
+          if git clone --depth 1 --recurse-submodules https://github.com/dcherednik/atracdenc.git atracdenc_src \
+             && { [ -f atracdenc_src/src/CMakeLists.txt ] && S=atracdenc_src/src || S=atracdenc_src; } \
+             && cmake -S "$S" -B build_at -DCMAKE_BUILD_TYPE=Release \
+             && cmake --build build_at -j4; then
+            cp "$(find build_at -type f -name atracdenc -perm -u+x | head -1)" "$MACOS/atracdenc"
+          else
+            echo "::warning::atracdenc build failed, using the prebuilt Intel binary"
+            cp prebuilt/mac/bin/atracdenc "$MACOS/"
+          fi
+          file "$MACOS/atracdenc"
+          # ffmpeg (prebuilt for macOS)
           cp ffmpeg/mac/ffmpeg "$MACOS/"
+          file "$MACOS/ffmpeg"
           chmod +x "$MACOS/atracdenc" "$MACOS/ffmpeg"
 
           # "Download tracks" helper: Node.js + md_download
           NODE_VER=v20.18.1
-          curl -sL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-darwin-x64.tar.gz" | tar xz
-          cp "node-$NODE_VER-darwin-x64/bin/node" "$MACOS/toolchain/node"
+          curl -sL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-darwin-${{ matrix.node }}.tar.gz" | tar xz
+          cp "node-$NODE_VER-darwin-${{ matrix.node }}/bin/node" "$MACOS/toolchain/node"
           cp -R md_download "$MACOS/toolchain/"
           (cd "$MACOS/toolchain/md_download" && PATH="$PWD/..:$PATH" npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)
 
@@ -88,7 +118,7 @@ jobs:
       - name: Disk image
         id: dmg
         run: |
-          DMG="NetMD-Wizard-PRO-${{ steps.ver.outputs.ver }}-macOS.dmg"
+          DMG="NetMD-Wizard-PRO-${{ steps.ver.outputs.ver }}-macOS-${{ matrix.arch }}.dmg"
           mkdir dmgroot
           cp -R build_mac/netmd_wizard.app "dmgroot/NetMD Wizard PRO.app"
           ln -s /Applications dmgroot/Applications
@@ -102,13 +132,15 @@ jobs:
              Systeme > Confidentialite et securite > "Ouvrir quand meme".
           3. Branche l'enregistreur MiniDisc en USB : aucun pilote n'est
              necessaire sur Mac.
+          4. Sur un Mac Apple Silicon, macOS peut proposer d'installer
+             Rosetta (pour l'encodeur ATRAC) : accepte.
           EOF
           hdiutil create -volname "NetMD Wizard PRO" -srcfolder dmgroot -ov -format UDZO "$DMG"
           echo "file=$DMG" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-dmg
+          name: macos-dmg-${{ matrix.arch }}
           path: ${{ steps.dmg.outputs.file }}
 
       - name: Attach to release
