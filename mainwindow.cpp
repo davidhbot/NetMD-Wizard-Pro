@@ -1438,7 +1438,11 @@ void MainWindow::on_pushDownloadMD_clicked()
 
     const QString appDir = QApplication::applicationDirPath();
     const QString script = appDir + "/toolchain/md_download/md_download.js";
+#ifdef Q_OS_WIN
     QString node = appDir + "/toolchain/node.exe";
+#else
+    QString node = appDir + "/toolchain/node";     // bundled in the Mac app
+#endif
     if (!QFile::exists(node)) node = "node";
     if (!QFile::exists(script))
     {

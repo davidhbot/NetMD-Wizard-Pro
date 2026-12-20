@@ -37,7 +37,9 @@ pkg_check_modules(TAGLIB REQUIRED taglib)
 pkg_check_modules(NETMD REQUIRED libnetmd++)
 
 SET(CMAKE_EXE_LINKER_FLAGS_DEBUG "-g")
-SET(CMAKE_EXE_LINKER_FLAGS_RELEASE "-s")
+if (NOT APPLE)
+    SET(CMAKE_EXE_LINKER_FLAGS_RELEASE "-s")
+endif()
 
 add_definitions(-DQT_DEPRECATED_WARNINGS -DQT_MESSAGELOGCONTEXT -DNO_PROGRAM)
 
@@ -166,4 +168,19 @@ if (WIN32)
     set_target_properties(netmd_wizard PROPERTIES WIN32_EXECUTABLE TRUE)
     # exe icon + version info (qmake uses it via RC_FILE)
     target_sources(netmd_wizard PRIVATE program.rc)
+endif()
+
+if (APPLE)
+    # macOS app bundle; libcdio has no CD-Text on Mac, drutil (cdrutil) does it
+    find_package(Qt5 COMPONENTS Xml REQUIRED)
+    target_sources(netmd_wizard PRIVATE cdrutil.cpp res/minidisc.icns)
+    set_source_files_properties(res/minidisc.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_link_libraries(netmd_wizard Qt5::Xml "-framework CoreFoundation" "-framework IOKit")
+    set_target_properties(netmd_wizard PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_BUNDLE_NAME "NetMD Wizard PRO"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.davidhbot.netmdwizardpro"
+        MACOSX_BUNDLE_ICON_FILE "minidisc.icns"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${APP_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${APP_VERSION}")
 endif()

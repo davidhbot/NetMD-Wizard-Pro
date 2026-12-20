@@ -1,0 +1,118 @@
+# Builds the macOS version (Intel x86_64: runs natively on Intel Macs and
+# through Rosetta on Apple Silicon) and attaches the .dmg to the release.
+name: macOS build
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the .dmg to (empty: build only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15-intel
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Dependencies
+        run: |
+          brew install qt@5 libcdio libcdio-paranoia taglib libusb libgcrypt libsndfile pkg-config
+          echo "/usr/local/opt/qt@5/bin" >> "$GITHUB_PATH"
+
+      - name: Version
+        id: ver
+        run: |
+          TAG="${{ github.event.release.tag_name || github.event.inputs.tag }}"
+          [ -z "$TAG" ] && TAG="$(git describe --tags --always)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+          ./upd_git_version.sh || echo "#define GIT_VERSION \"$TAG\"" >> git_version.h
+
+      - name: Build libnetmd++
+        run: |
+          cmake -S netmd_plusplus -B build_netmd -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$PWD/deps"
+          cmake --build build_netmd --target netmd++ -j4
+          cmake --install build_netmd
+
+      - name: Build app
+        run: |
+          export PKG_CONFIG_PATH="$PWD/deps/lib/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/opt/qt@5/lib/pkgconfig"
+          cmake -S . -B build_mac -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_PREFIX_PATH="/usr/local/opt/qt@5" \
+                -DAPP_VERSION="${{ steps.ver.outputs.ver }}"
+          cmake --build build_mac -j4
+
+      - name: Bundle
+        run: |
+          APP="build_mac/netmd_wizard.app"
+          MACOS="$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/Resources/help" "$MACOS/toolchain"
+          cp help/*.png help/*.html "$APP/Contents/Resources/help/" 2>/dev/null || true
+
+          # encoders (prebuilt for macOS)
+          cp prebuilt/mac/bin/atracdenc "$MACOS/"
+          cp ffmpeg/mac/ffmpeg "$MACOS/"
+          chmod +x "$MACOS/atracdenc" "$MACOS/ffmpeg"
+
+          # "Download tracks" helper: Node.js + md_download
+          NODE_VER=v20.18.1
+          curl -sL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-darwin-x64.tar.gz" | tar xz
+          cp "node-$NODE_VER-darwin-x64/bin/node" "$MACOS/toolchain/node"
+          cp -R md_download "$MACOS/toolchain/"
+          (cd "$MACOS/toolchain/md_download" && PATH="$PWD/..:$PATH" npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)
+
+          macdeployqt "$APP" -verbose=1 \
+              -executable="$MACOS/atracdenc" -executable="$MACOS/ffmpeg"
+
+          echo "--- libraries still pointing outside the bundle:"
+          for f in "$MACOS/netmd_wizard" "$MACOS/atracdenc" "$MACOS/ffmpeg" "$APP"/Contents/Frameworks/*.dylib; do
+            otool -L "$f" | grep -E "/usr/local|/opt/homebrew" && echo "  in $f" || true
+          done
+
+          # ad-hoc signature, so macOS accepts the modified binaries
+          codesign --force --deep --sign - "$APP"
+
+      - name: Disk image
+        id: dmg
+        run: |
+          DMG="NetMD-Wizard-PRO-${{ steps.ver.outputs.ver }}-macOS.dmg"
+          mkdir dmgroot
+          cp -R build_mac/netmd_wizard.app "dmgroot/NetMD Wizard PRO.app"
+          ln -s /Applications dmgroot/Applications
+          cat > "dmgroot/LISEZMOI.txt" <<'EOF'
+          NetMD Wizard PRO pour macOS
+
+          1. Glisse "NetMD Wizard PRO" dans le dossier Applications.
+          2. La premiere fois : clic droit sur l'application, puis "Ouvrir",
+             puis encore "Ouvrir" (l'application n'est pas signee par Apple).
+             Sur les macOS recents, si "Ouvrir" n'apparait pas : Reglages
+             Systeme > Confidentialite et securite > "Ouvrir quand meme".
+          3. Branche l'enregistreur MiniDisc en USB : aucun pilote n'est
+             necessaire sur Mac.
+          EOF
+          hdiutil create -volname "NetMD Wizard PRO" -srcfolder dmgroot -ov -format UDZO "$DMG"
+          echo "file=$DMG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: ${{ steps.dmg.outputs.file }}
+
+      - name: Attach to release
+        if: github.event_name == 'release' || github.event.inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ steps.ver.outputs.tag }}" "${{ steps.dmg.outputs.file }}" --clobber
