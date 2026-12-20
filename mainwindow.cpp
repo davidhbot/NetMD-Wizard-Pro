@@ -1437,7 +1437,13 @@ void MainWindow::on_pushDownloadMD_clicked()
     }
 
     const QString appDir = QApplication::applicationDirPath();
-    const QString script = appDir + "/toolchain/md_download/md_download.js";
+#ifdef Q_OS_MAC
+    // in the app bundle the helper's scripts live in Contents/Resources
+    const QString dlDir  = QDir(appDir + "/../Resources/md_download").absolutePath();
+#else
+    const QString dlDir  = appDir + "/toolchain/md_download";
+#endif
+    const QString script = dlDir + "/md_download.js";
 #ifdef Q_OS_WIN
     QString node = appDir + "/toolchain/node.exe";
 #else
@@ -1573,7 +1579,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     mDlDir = dir;
 
     mpDlProc = new QProcess(this);
-    mpDlProc->setWorkingDirectory(appDir + "/toolchain/md_download");
+    mpDlProc->setWorkingDirectory(dlDir);
     connect(mpDlProc, &QProcess::readyReadStandardOutput, this, &MainWindow::downloadOutput);
     connect(mpDlProc, &QProcess::readyReadStandardError, this, [this]() {
         for (const auto& l : QString::fromUtf8(mpDlProc->readAllStandardError()).split('\n', Qt::SkipEmptyParts))

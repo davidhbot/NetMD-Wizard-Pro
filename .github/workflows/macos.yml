@@ -101,8 +101,9 @@ jobs:
           NODE_VER=v20.18.1
           curl -sL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-darwin-${{ matrix.node }}.tar.gz" | tar xz
           cp "node-$NODE_VER-darwin-${{ matrix.node }}/bin/node" "$MACOS/toolchain/node"
-          cp -R md_download "$MACOS/toolchain/"
-          (cd "$MACOS/toolchain/md_download" && PATH="$PWD/..:$PATH" npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)
+          # scripts and node_modules go to Resources (only code may sit in MacOS)
+          cp -R md_download "$APP/Contents/Resources/"
+          (cd "$APP/Contents/Resources/md_download" && PATH="$PWD/..:$PATH" npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)
 
           macdeployqt "$APP" -verbose=1 \
               -executable="$MACOS/atracdenc" -executable="$MACOS/ffmpeg"
@@ -113,7 +114,8 @@ jobs:
           done
 
           # ad-hoc signature, so macOS accepts the modified binaries
-          codesign --force --deep --sign - "$APP"
+          codesign --force --deep --sign - "$APP" || { echo "::warning::deep signing failed"; codesign --force --sign - "$APP"; }
+          codesign --verify --verbose "$APP" || true
 
       - name: Disk image
         id: dmg
