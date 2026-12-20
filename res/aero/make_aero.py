@@ -1,9 +1,10 @@
 # Generates the "Frutiger Aero" theme background (aero_bg.jpg) and a few
 # glossy helper images. Run: python make_aero.py  (needs numpy + Pillow)
 #
-# Look: vivid azure sky with puffy cumulus clouds, sun flare top left,
-# soft green hills on the horizon, clear turquoise water with caustics,
-# glossy 3D bubbles and a few fresh green leaves in the corners.
+# Look (solarpunk Frutiger Aero): vivid azure sky with cumulus and cirrus,
+# sun flare, a hazy glass city with rooftop gardens and wind turbines on the
+# horizon, a lake mirroring it, a grassy meadow with a late-90s beige
+# computer in the bottom left, glossy 3D bubbles and fresh green leaves.
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -90,41 +91,121 @@ ang = np.arctan2(y - sy, (x - sx) * 1.6)
 rays = (np.sin(ang * 18) * 0.5 + 0.5) ** 6 * np.exp(-d * 2.2) * 60
 img += rays[..., None]
 
-# --- horizon hills -----------------------------------------------------------
-hill = HORIZON - 0.035 * np.exp(-((x - 0.22) / 0.16) ** 2) - 0.022 * np.exp(-((x - 0.74) / 0.12) ** 2) - 0.012
-hm = smooth(-0.004, 0.004, y - hill) * (y < HORIZON + 0.02)
-hill_col = lerp3((150, 225, 95), (60, 170, 70), np.clip((y - hill) / 0.05, 0, 1)[..., None])
-img = img * (1 - hm[..., None]) + hill_col * hm[..., None]
-
-# --- water ------------------------------------------------------------------
-wt = np.clip((y - HORIZON) / (1 - HORIZON), 0, 1)
-water = (y >= HORIZON)
-wcol = lerp3((120, 220, 235), (0, 140, 190), (wt ** 0.8)[..., None])
-# sky reflection near the horizon
-wcol = wcol * (1 - np.exp(-wt * 8)[..., None] * 0.35) + np.array([210, 245, 255]) * np.exp(-wt * 8)[..., None] * 0.35
-u, v = x * 30, (y - HORIZON) * 30 / (0.25 + wt)
-c = np.sin(u * 1.3 + np.sin(v * 0.9) * 2.1) + np.sin(v * 1.1 + np.sin(u * 0.7) * 2.3) + np.sin((u + v) * 0.8)
-caustic = np.clip(1 - np.abs(c) / 0.55, 0, 1) ** 3 * (0.25 + wt) * 70
-wimg = wcol + caustic[..., None]
-img = np.where(water[..., None], wimg, img)
-# bright surface line
-img += (np.exp(-((y - HORIZON) / 0.004) ** 2) * 90)[..., None]
-
-# --- glossy swooshes --------------------------------------------------------
-for k, (amp, off, width, col, strength) in enumerate([
-        (0.05, 0.80, 0.020, (255, 255, 255), 0.55),
-        (0.07, 0.86, 0.045, (130, 235, 150), 0.40),
-        (0.04, 0.83, 0.006, (255, 255, 255), 0.85)]):
-    curve = off + amp * np.sin(x * np.pi * 1.2 + 0.6 + k * 0.5)
-    bnd = np.exp(-((y - curve) / width) ** 2) * strength
-    img = img * (1 - bnd[..., None]) + np.array(col) * bnd[..., None]
-
-# soft white haze in the centre so the UI panels read well
-haze = np.exp(-(((x - 0.5) / 0.38) ** 2 + ((y - 0.52) / 0.42) ** 2)) * 0.10
-img = img * (1 - haze[..., None]) + 255 * haze[..., None]
+# --- high wispy cirrus streaks ----------------------------------------------
+wisp_n = np.asarray(Image.fromarray((fractal_noise(W // 8, H, 5, 5) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)) / 255.0
+wisps = smooth(0.56, 0.80, wisp_n) * np.exp(-((y - 0.22) / 0.13) ** 2) * 0.55
+img = img * (1 - wisps[..., None]) + 255 * wisps[..., None]
 
 img = np.clip(img, 0, 255).astype(np.uint8)
 base = Image.fromarray(img, "RGB").convert("RGBA")
+HY = int(HORIZON * H)          # horizon line in pixels
+
+
+# --- solarpunk glass city on the horizon -------------------------------------
+def city_layer():
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    towers = []
+    for _ in range(46):
+        cx = rng.normal(0.56, 0.13) * W
+        if cx < 0.22 * W or cx > 0.92 * W:
+            continue
+        centre = np.exp(-((cx / W - 0.56) / 0.12) ** 2)
+        h = rng.uniform(40, 110) + centre * rng.uniform(60, 250)
+        w = rng.uniform(16, 44)
+        towers.append((h, cx, w))
+    towers.sort(key=lambda t: -t[0] * 0 - rng.random())   # random overlap order
+    for h, cx, w in towers:
+        x0, x1, top = cx - w / 2, cx + w / 2, HY - h
+        tone = rng.uniform(0, 1)
+        c_top = (int(200 + 40 * tone), int(236 + 15 * tone), 255)
+        c_bot = (int(90 + 40 * tone), int(165 + 30 * tone), int(215 + 20 * tone))
+        for yy in range(int(top), HY + 1):
+            t = (yy - top) / max(1, h)
+            c = tuple(int(c_top[i] * (1 - t) + c_bot[i] * t) for i in range(3))
+            d.line([(x0, yy), (x1, yy)], fill=c + (255,))
+        shape = rng.integers(0, 4)
+        if shape == 0:   # rounded dome top
+            d.ellipse([x0, top - w / 2, x1, top + w / 2], fill=c_top + (255,))
+        elif shape == 1:  # spire
+            d.polygon([(cx - w * 0.15, top), (cx + w * 0.15, top), (cx, top - h * 0.18)], fill=(235, 250, 255, 255))
+        elif shape == 2:  # rooftop garden
+            for _ in range(6):
+                rx, rr = rng.uniform(x0, x1), rng.uniform(3, 7)
+                d.ellipse([rx - rr, top - rr * 1.3, rx + rr, top + rr * 0.4], fill=(70, 170, 70, 255))
+        # glossy vertical highlight + faint floor lines
+        d.rectangle([x0 + w * 0.15, top, x0 + w * 0.28, HY], fill=(255, 255, 255, 90))
+        for fy in np.arange(top + 6, HY, 7):
+            d.line([(x0, fy), (x1, fy)], fill=(255, 255, 255, 35))
+        # green terraces hanging on some towers
+        if rng.random() < 0.3:
+            for ty in np.arange(top + rng.uniform(10, 30), HY - 8, rng.uniform(30, 55)):
+                d.rectangle([x0 - 2, ty, x1 + 2, ty + 3], fill=(90, 190, 80, 230))
+    # wind turbines on both sides
+    for tx, th in [(0.17, 120), (0.205, 95), (0.94, 110), (0.97, 85)]:
+        bx, by = tx * W, HY
+        hx, hy = bx, by - th
+        d.line([(bx, by), (hx, hy)], fill=(245, 250, 255, 255), width=3)
+        a0 = rng.uniform(0, 2 * np.pi)
+        for k in range(3):
+            a = a0 + k * 2 * np.pi / 3
+            d.line([(hx, hy), (hx + np.cos(a) * th * 0.45, hy + np.sin(a) * th * 0.45)], fill=(250, 252, 255, 255), width=3)
+        d.ellipse([hx - 4, hy - 4, hx + 4, hy + 4], fill=(255, 255, 255, 255))
+    lay = lay.filter(ImageFilter.GaussianBlur(0.7))
+    # atmospheric haze: blend the city toward the sky colour
+    arr = np.asarray(lay).astype(np.float64)
+    arr[..., :3] = arr[..., :3] * 0.72 + np.array([185, 225, 252]) * 0.28
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+city = city_layer()
+base.alpha_composite(city)
+img = np.asarray(base.convert("RGB")).astype(np.float64)
+
+# --- lake in front of the city, with the city mirrored in it ---------------------
+LAKE_END = 0.70
+lake = (y >= HORIZON) & (y < LAKE_END + 0.03)
+lt = np.clip((y - HORIZON) / (LAKE_END - HORIZON), 0, 1)
+lake_col = lerp3((175, 225, 250), (70, 165, 215), lt[..., None])
+refl = np.asarray(city.transpose(Image.FLIP_TOP_BOTTOM)).astype(np.float64)
+shift = H - 2 * HY
+refl = np.roll(refl, -shift, axis=0)
+ra = refl[..., 3:4] / 255.0 * 0.45 * (1 - lt[..., None])
+ripple = (np.sin(x * 900 + np.sin(y * 300) * 2) * 0.5 + 0.5)[..., None] * 0.25 + 0.75
+lake_img = lake_col * (1 - ra) + refl[..., :3] * ra * ripple
+img = np.where(lake[..., None], lake_img, img)
+img += (np.exp(-((y - HORIZON) / 0.0025) ** 2) * 70)[..., None]
+
+# --- grassy meadow in the foreground -------------------------------------------
+gline = LAKE_END - 0.012 * np.sin(x * np.pi * 2.2 + 0.4) - 0.02 * np.exp(-((x - 0.1) / 0.18) ** 2)
+gm = smooth(-0.002, 0.002, y - gline)
+gt = np.clip((y - gline) / (1 - LAKE_END), 0, 1)
+grass_col = lerp3((175, 225, 90), (60, 150, 45), (gt ** 0.7)[..., None])
+gnoise = fractal_noise(W, H, 5, 23)[..., None]
+grass_col = grass_col * (0.85 + gnoise * 0.3)
+img = img * (1 - gm[..., None]) + grass_col * gm[..., None]
+
+img = np.clip(img, 0, 255).astype(np.uint8)
+base = Image.fromarray(img, "RGB").convert("RGBA")
+
+# individual grass blades, longer and darker toward the viewer, plus flowers
+gl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+dg = ImageDraw.Draw(gl)
+for _ in range(26000):
+    bx = rng.uniform(0, W)
+    t = rng.uniform(0, 1) ** 1.6
+    by = (LAKE_END + t * (1 - LAKE_END) + 0.01) * H
+    ln = 4 + t * 46 * rng.uniform(0.6, 1.2)
+    lean = rng.normal(0.25, 0.35) * ln
+    g = rng.uniform(0, 1)
+    col = (int(80 + 110 * g), int(160 + 70 * g), int(40 + 40 * g), 210)
+    dg.line([(bx, by), (bx + lean, by - ln)], fill=col, width=1 if t < 0.5 else 2)
+for _ in range(220):
+    t = rng.uniform(0.1, 1) ** 1.3
+    fx, fy = rng.uniform(0, W), (LAKE_END + t * (1 - LAKE_END)) * H
+    fr = 1.5 + t * 4
+    dg.ellipse([fx - fr, fy - fr, fx + fr, fy + fr], fill=(255, 255, 240, 230) if rng.random() < 0.6 else (255, 225, 70, 230))
+base.alpha_composite(gl)
 
 # --- lens flare ghosts along the sun diagonal --------------------------------
 fl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -137,6 +218,100 @@ for t, r, col in [(0.28, 40, (255, 255, 200, 40)), (0.42, 18, (180, 255, 200, 55
     df.polygon(pts, fill=col)
 fl = fl.filter(ImageFilter.GaussianBlur(3))
 base = Image.alpha_composite(base, fl)
+
+
+# --- late-90s beige computer sitting in the grass (bottom left) -----------------
+def beige_box(d, box, radius, light=(236, 230, 210), dark=(196, 188, 160)):
+    x0, y0, x1, y1 = box
+    for i in range(int(y1 - y0)):
+        t = i / max(1, (y1 - y0))
+        c = tuple(int(light[k] * (1 - t) + dark[k] * t) for k in range(3))
+        d.line([(x0 + (radius if i < radius else 0), y0 + i), (x1 - (radius if i < radius else 0), y0 + i)], fill=c + (255,))
+    d.rounded_rectangle(box, radius=radius, outline=(160, 152, 125, 255), width=2)
+
+
+def retro_pc():
+    S = Image.new("RGBA", (640, 520), (0, 0, 0, 0))
+    d = ImageDraw.Draw(S)
+    # CRT body (deep back) and front bezel
+    beige_box(d, (60, 20, 390, 330), 18, (222, 216, 194), (180, 172, 146))
+    beige_box(d, (30, 30, 380, 350), 16)
+    # screen: teal desktop, one window, taskbar
+    sx0, sy0, sx1, sy1 = 64, 60, 346, 286
+    d.rounded_rectangle((sx0 - 8, sy0 - 8, sx1 + 8, sy1 + 8), radius=12, fill=(70, 70, 66, 255))
+    d.rectangle((sx0, sy0, sx1, sy1), fill=(0, 128, 128, 255))
+    for k in range(4):   # desktop icons
+        ix, iy = sx0 + 12, sy0 + 12 + k * 40
+        d.rectangle((ix, iy, ix + 18, iy + 16), fill=(250, 250, 250, 255))
+        d.rectangle((ix + 3, iy + 3, ix + 15, iy + 9), fill=(40, 90, 200, 255))
+        d.line([(ix - 2, iy + 24), (ix + 20, iy + 24)], fill=(255, 255, 255, 255), width=2)
+    wx0, wy0, wx1, wy1 = sx0 + 70, sy0 + 34, sx1 - 30, sy1 - 52
+    d.rectangle((wx0, wy0, wx1, wy1), fill=(192, 192, 192, 255), outline=(255, 255, 255, 255))
+    for xx in range(wx0 + 2, wx1 - 1):
+        t = (xx - wx0) / (wx1 - wx0)
+        d.line([(xx, wy0 + 2), (xx, wy0 + 15)], fill=(int(0 + 16 * t), int(0 + 132 * t), int(128 + 80 * t), 255))
+    for k in range(3):
+        bx = wx1 - 16 - k * 15
+        d.rectangle((bx, wy0 + 4, bx + 11, wy0 + 13), fill=(192, 192, 192, 255), outline=(255, 255, 255, 255))
+    d.rectangle((wx0 + 6, wy0 + 22, wx1 - 6, wy1 - 8), fill=(255, 255, 255, 255), outline=(128, 128, 128, 255))
+    for k in range(6):
+        d.line([(wx0 + 14, wy0 + 34 + k * 12), (wx0 + 14 + (wx1 - wx0 - 40) * (0.5 + 0.5 * ((k * 37) % 10) / 10), wy0 + 34 + k * 12)],
+               fill=(60, 60, 60, 255), width=3)
+    d.rectangle((sx0, sy1 - 22, sx1, sy1), fill=(192, 192, 192, 255))
+    d.line([(sx0, sy1 - 22), (sx1, sy1 - 22)], fill=(255, 255, 255, 255))
+    d.rectangle((sx0 + 4, sy1 - 18, sx0 + 58, sy1 - 4), fill=(200, 200, 200, 255), outline=(90, 90, 90, 255))
+    d.line([(sx0 + 12, sy1 - 11), (sx0 + 50, sy1 - 11)], fill=(30, 30, 30, 255), width=3)
+    d.rectangle((sx1 - 52, sy1 - 18, sx1 - 4, sy1 - 4), outline=(128, 128, 128, 255))
+    # curved glass reflection on the screen
+    gl = Image.new("L", S.size, 0)
+    ImageDraw.Draw(gl).ellipse((sx0 - 160, sy0 - 230, sx1 + 40, sy0 + 95), fill=70)
+    clip = Image.new("L", S.size, 0)
+    ImageDraw.Draw(clip).rectangle((sx0, sy0, sx1, sy1), fill=255)
+    gl = Image.fromarray((np.asarray(gl).astype(np.uint16) * np.asarray(clip) // 255).astype(np.uint8))
+    S.alpha_composite(Image.merge("RGBA", (Image.new("L", S.size, 255),) * 3 + (gl,)))
+    # bezel details: logo plate, power button + green LED, vents
+    d.rectangle((70, 312, 150, 322), fill=(205, 198, 175, 255))
+    d.ellipse((330, 308, 348, 326), fill=(210, 204, 182, 255), outline=(150, 142, 115, 255))
+    d.ellipse((310, 314, 316, 320), fill=(90, 230, 90, 255))
+    # stand
+    beige_box(d, (140, 350, 290, 372), 6)
+    beige_box(d, (110, 370, 320, 392), 8)
+    # tower case to the right, with floppy and CD drive
+    beige_box(d, (420, 120, 560, 470), 10)
+    beige_box(d, (436, 146, 544, 176), 4, (226, 220, 198), (200, 192, 166))
+    d.line([(446, 162), (534, 162)], fill=(90, 85, 70, 255), width=3)
+    beige_box(d, (436, 190, 544, 214), 4, (226, 220, 198), (200, 192, 166))
+    d.rectangle((470, 198, 512, 204), fill=(80, 76, 64, 255))
+    d.ellipse((480, 250, 500, 270), fill=(210, 204, 182, 255), outline=(150, 142, 115, 255))
+    for k in range(8):
+        d.line([(448, 330 + k * 12), (532, 330 + k * 12)], fill=(170, 162, 136, 255), width=3)
+    # keyboard in front
+    beige_box(d, (40, 420, 380, 470), 8)
+    for r in range(3):
+        for c in range(16):
+            kx, ky = 52 + c * 20, 428 + r * 13
+            d.rectangle((kx, ky, kx + 16, ky + 9), fill=(232, 228, 210, 255), outline=(175, 168, 140, 255))
+    return S
+
+
+pc = retro_pc()
+pc = pc.resize((int(pc.width * 0.82), int(pc.height * 0.82)), Image.LANCZOS)
+px, py = 40, H - pc.height - 18
+shadow = Image.new("RGBA", (pc.width + 120, 80), (0, 0, 0, 0))
+ImageDraw.Draw(shadow).ellipse((0, 10, pc.width + 110, 70), fill=(20, 60, 20, 110))
+shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+base.alpha_composite(shadow, (px - 40, py + pc.height - 50))
+base.alpha_composite(pc, (px, py))
+# a few tall grass blades in front of the computer so it sits *in* the meadow
+fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+dfg = ImageDraw.Draw(fg)
+for _ in range(500):
+    bx = rng.uniform(px - 30, px + pc.width + 30)
+    by = H + 4
+    ln = rng.uniform(20, 75)
+    g = rng.uniform(0, 1)
+    dfg.line([(bx, by), (bx + rng.normal(0.2, 0.4) * ln, by - ln)], fill=(int(70 + 100 * g), int(150 + 80 * g), int(40 + 30 * g), 235), width=2)
+base.alpha_composite(fg)
 
 
 # --- glossy 3D bubbles ------------------------------------------------------
@@ -214,7 +389,7 @@ def leaf(length, width):
 
 for (cx, cy, ln, wd, rot, blur) in [(W - 210, -40, 420, 150, -140, 1.5), (W - 60, 150, 300, 110, -105, 0.5),
                                      (W - 330, 110, 230, 85, -165, 0),
-                                     (-60, H - 260, 380, 135, 25, 1.5), (60, H - 120, 260, 95, 5, 0.4)]:
+                                     (W + 40, H - 300, 380, 135, 160, 1.5), (W - 110, H - 150, 260, 95, 185, 0.4)]:
     lf = leaf(ln, wd).rotate(rot, expand=True, resample=Image.BICUBIC)
     lf = lf.filter(ImageFilter.GaussianBlur(max(blur, 0.7)))
     sh = Image.new("RGBA", lf.size, (0, 40, 80, 0))
