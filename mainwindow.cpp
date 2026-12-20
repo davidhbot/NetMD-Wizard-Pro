@@ -57,6 +57,8 @@
 #include <QGraphicsDropShadowEffect>
 #include "shadowtextdelegate.h"
 #include <QLabel>
+#include <QFrame>
+#include <QVBoxLayout>
 #include <QCheckBox>
 #include <QRadioButton>
 #include <QStyleOptionSlider>
@@ -195,11 +197,31 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
         ui->sliderPlayPos->installEventFilter(new JumpSliderFilter(ui->sliderPlayPos));
     }
     // recorder state line, read every second when no job runs
+    // (shown in the status bar, next to the recorder flags)
     mpDevStatus = new QLabel(this);
-    mpDevStatus->setMinimumWidth(260);
     mpDevStatus->setStatusTip(tr("State of the recorder (read from the device every second)."));
-    ui->horizontalLayoutPlayer->addSpacing(12);
-    ui->horizontalLayoutPlayer->addWidget(mpDevStatus);
+    ui->statusbar->addPermanentWidget(mpDevStatus);
+
+    // bottom band: transfer row, log and progress bars in one frame, so the
+    // theme can draw it as one glass band that always holds the log
+    {
+        auto* main = qobject_cast<QVBoxLayout*>(ui->centralwidget->layout());
+        if (main != nullptr)
+        {
+            auto* bar = new QFrame(ui->centralwidget);
+            bar->setObjectName("bottomBar");
+            auto* bl  = new QVBoxLayout(bar);
+            bl->setContentsMargins(8, 8, 8, 4);
+            for (QLayout* l : {static_cast<QLayout*>(ui->horizontalLayout_4),
+                               static_cast<QLayout*>(ui->horizontalLayout_8)})
+            {
+                main->removeItem(l);
+                l->setParent(nullptr);
+                bl->addLayout(l);
+            }
+            main->addWidget(bar);
+        }
+    }
     mpStatusTimer = new QTimer(this);
     mpStatusTimer->setInterval(1000);
     connect(mpStatusTimer, &QTimer::timeout, this, &MainWindow::statusTick);
@@ -380,7 +402,10 @@ void MainWindow::statusTick()
 void MainWindow::setDevStatusText(const QString& text, bool warn)
 {
     mpDevStatus->setText(text);
-    mpDevStatus->setStyleSheet(warn ? "color: rgb(198, 40, 40); font-weight: bold;" : "");
+    // a warning is white on a red pill, readable on any theme
+    mpDevStatus->setStyleSheet(warn ? "color: #ffffff; font-weight: bold; background-color: rgba(205, 35, 35, 215);"
+                                      " border-radius: 8px; padding: 1px 8px;"
+                                    : "padding: 1px 4px;");
 }
 
 //--------------------------------------------------------------------------
@@ -927,7 +952,12 @@ void MainWindow::catchJson(QString j)
 
         if (tMode && tMode.supports(mTocManip, mSpUpload, mPcm2Mono))
         {
-            ui->cbxTranferMode->addItem(QIcon(tMode.iconSrc()), tMode.name(), m);
+            QString name = tMode.name();
+            if (tMode.isDao())
+            {
+                name += tr(" (Disc at once)");
+            }
+            ui->cbxTranferMode->addItem(QIcon(tMode.iconSrc()), name, m);
         }
     }
 

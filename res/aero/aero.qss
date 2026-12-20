@@ -358,3 +358,13 @@ QPushButton#pushTransfer {
     max-height: 42px;
     border-radius: 20px;
 }
+
+/* bottom glass band: transfer row, log and progress bars */
+QFrame#bottomBar {
+    border: none;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 rgba(120,210,255,150), stop:0.06 rgba(52,160,228,140),
+                stop:1 rgba(14,98,178,165));
+}
