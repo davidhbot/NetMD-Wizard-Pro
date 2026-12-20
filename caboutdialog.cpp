@@ -31,7 +31,8 @@ R"(<img src=':main/wizard' alt='wizard' width='128' height='128' boarder='0' /><
 PRO fork by <b>davidhbot</b>: <a style="color: #3499b3; font-weight: bold;" href="https://github.com/davidhbot/NetMD-Wizard-Pro">github.com/davidhbot/NetMD-Wizard-Pro</a><br>
 Original project by Jo2003: <a style="color: #3499b3; font-weight: bold;" href="https://github.com/Jo2003/cd2netmd_gui">github.com/Jo2003/cd2netmd_gui</a>
 <br> <br>
-If you like this program, please support me through <a style="color: #3499b3; font-weight: bold;" href="https://paypal.me/Jo2003">Paypal</a>!
+A huge thank you to <b>Jo2003</b>, the original developer, for all his work on NetMD Wizard, which this PRO fork is built on.<br>
+If you like this program, please support the original developer (Jo2003) through <a style="color: #3499b3; font-weight: bold;" href="https://paypal.me/Jo2003">Paypal</a>!
 <br> <br>
 <b>Thanks for following projects:</b>
 <ul>
