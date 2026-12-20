@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QFileInfo>
 #include "ccdtableview.h"
+#include "shadowtextdelegate.h"
 
 //--------------------------------------------------------------------------
 //! @brief      create / init instance
@@ -30,6 +31,7 @@ CCDTableView::CCDTableView(QWidget *parent)
      setDragEnabled(true);
      setDropIndicatorShown(true);
      viewport()->setAcceptDrops(true);
+     setItemDelegate(new ShadowTextDelegate(this));
 }
 
 //--------------------------------------------------------------------------

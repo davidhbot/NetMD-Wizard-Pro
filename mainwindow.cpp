@@ -55,6 +55,7 @@
 #include <QJsonArray>
 #include <QMouseEvent>
 #include <QGraphicsDropShadowEffect>
+#include "shadowtextdelegate.h"
 #include <QCheckBox>
 #include <QRadioButton>
 #include <QStyleOptionSlider>
@@ -570,6 +571,11 @@ void MainWindow::applyIconSet()
             b.b->setIconSize(mOrigIconSizes.value(b.b));
         }
     }
+
+    // soft shadow under the track titles of both lists
+    ShadowTextDelegate::enabled() = glass;
+    ui->tableViewCD->viewport()->update();
+    ui->treeView->viewport()->update();
 
     // small round buttons (play, stop, clear list) with the Aero theme
     for (QWidget* w : {static_cast<QWidget*>(ui->pushClearCD),

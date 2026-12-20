@@ -19,6 +19,7 @@
 #include <QStyledItemDelegate>
 #include "cmdtreeview.h"
 #include "cmdtreemodel.h"
+#include "shadowtextdelegate.h"
 #include <QMenu>
 #include <QMessageBox>
 #include <QFileDialog>
@@ -29,10 +30,10 @@
 namespace
 {
     //! draws the track number left of the play icon, so it can't be taken for a part of the title
-    class TrackNoDelegate : public QStyledItemDelegate
+    class TrackNoDelegate : public ShadowTextDelegate
     {
     public:
-        using QStyledItemDelegate::QStyledItemDelegate;
+        using ShadowTextDelegate::ShadowTextDelegate;
 
         static int numWidth(const QFontMetrics& fm)
         {
@@ -49,7 +50,7 @@ namespace
             const int no = trackNo(idx);
             if (no < 0)
             {
-                QStyledItemDelegate::paint(p, option, idx);
+                ShadowTextDelegate::paint(p, option, idx);
                 return;
             }
 
@@ -70,14 +71,21 @@ namespace
             QColor c = opt.palette.color((opt.state & QStyle::State_Selected) ? QPalette::HighlightedText
                                                                                 : QPalette::Text);
             c.setAlpha(170);
-            p->setPen(c);
-            p->setFont(opt.font);
-            p->drawText(nr, Qt::AlignRight | Qt::AlignVCenter, QString::number(no + 1));
+            if (enabled())
+            {
+                drawShadowText(p, nr, Qt::AlignRight | Qt::AlignVCenter, opt.font, QString::number(no + 1), c);
+            }
+            else
+            {
+                p->setPen(c);
+                p->setFont(opt.font);
+                p->drawText(nr, Qt::AlignRight | Qt::AlignVCenter, QString::number(no + 1));
+            }
             p->restore();
 
             QStyleOptionViewItem rest(option);
             rest.rect.adjust(w, 0, 0, 0);
-            QStyledItemDelegate::paint(p, rest, idx);
+            ShadowTextDelegate::paint(p, rest, idx);
         }
 
         QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& idx) const override

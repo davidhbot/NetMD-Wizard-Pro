@@ -66,18 +66,18 @@ QGroupBox {
                 stop:0.4 rgba(52,164,228,70), stop:1 rgba(36,137,208,90));
     border: none;
     border-radius: 16px;
-    margin-top: 14px;
-    padding: 10px 6px 6px 6px;
+    margin-top: 18px;
+    padding: 12px 6px 6px 6px;
     font-weight: bold;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
     left: 16px;
-    padding: 2px 12px;
+    padding: 2px 14px;
     color: #ffffff;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(200,235,255,200), stop:0.48 rgba(76,192,248,200),
                 stop:0.5 rgba(28,144,218,210), stop:1 rgba(60,179,243,210));
@@ -85,10 +85,11 @@ QGroupBox::title {
 
 /* --- buttons: round glass ----------------------------------------------------- */
 QPushButton {
-    min-height: 24px;
-    padding: 3px 10px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0px 14px;
     border: none;
-    border-radius: 14px;
+    border-radius: 15px;
     color: #ffffff;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(255,255,255,120), stop:0.47 rgba(132,232,255,70),
@@ -101,7 +102,7 @@ QPushButton:hover {
                 stop:0.5 rgba(52,176,243,130), stop:1 rgba(100,221,255,160));
 }
 QPushButton:pressed {
-    padding-top: 4px;
+    padding-top: 1px;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(20,111,178,170), stop:1 rgba(68,188,248,150));
 }
@@ -328,7 +329,7 @@ QToolButton#pushPlayPause, QToolButton#pushStopPlay, QPushButton#pushClearCD {
     min-width: 34px; max-width: 34px;
     min-height: 34px; max-height: 34px;
     padding: 0;
-    border-radius: 17px;
+    border-radius: 16px;
 }
 QToolButton#pushPlayPause {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
@@ -350,4 +351,11 @@ QToolButton#pushPlayPause:disabled, QToolButton#pushStopPlay:disabled {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
                 stop:0 rgba(255,255,255,90), stop:0.47 rgba(160,225,255,60),
                 stop:0.5 rgba(60,160,230,70), stop:1 rgba(110,205,255,90));
+}
+
+/* the big Transfer button keeps its height, as a fat pill */
+QPushButton#pushTransfer {
+    min-height: 42px;
+    max-height: 42px;
+    border-radius: 20px;
 }
