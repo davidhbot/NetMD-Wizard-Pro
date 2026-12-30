@@ -55,5 +55,6 @@
     </qresource>
     <qresource prefix="/sound">
         <file alias="done">res/transfer_done.wav</file>
+        <file alias="error">res/error_quack.wav</file>
     </qresource>
 </RCC>

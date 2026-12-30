@@ -1453,6 +1453,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     if (!QFile::exists(script))
     {
         logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
+        c2n::playErrorSound();
         return;
     }
 
@@ -1561,6 +1562,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
         logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Can't write %1").arg(mDlJobFile));
+        c2n::playErrorSound();
         return;
     }
     jf.write(QByteArray::fromStdString(job.dump(2)));
@@ -1652,7 +1654,17 @@ void MainWindow::downloadFinished(int exitCode, QProcess::ExitStatus)
     {
         text += "<br><br>" + mDlErrors.join("<br>");
     }
-    delayedPopUp(mDlErrors.isEmpty() ? ePopUp::INFORMATION : ePopUp::WARNING, tr("Download tracks"), text);
+    // a crashed helper reports no error: count the saved tracks, too
+    const bool ok = mDlErrors.isEmpty() && (exitCode == 0) && (mDlDone == mDlCount);
+    delayedPopUp(ok ? ePopUp::INFORMATION : ePopUp::WARNING, tr("Download tracks"), text);
+    if (ok)
+    {
+        c2n::playDoneSound();
+    }
+    else
+    {
+        c2n::playErrorSound();
+    }
 
     // reconnect the recorder and reload the disc
     on_pushLoadMD_clicked();
@@ -2658,6 +2670,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
             {
                 delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"), tr("Error while track transfer. Sorry!"));
             }
+            c2n::playErrorSound();
             return;
         }
 
@@ -3255,6 +3268,7 @@ void MainWindow::on_pushTransfer_clicked()
         mWorkQueue.clear();
         enableDialogItems(true);
         delayedPopUp(ePopUp::WARNING, tr("Error"), tr("No space left on MD to transfer your selected titles. You need %1 more.").arg(t), 100);
+        c2n::playErrorSound();
     }
     else if (!mWorkQueue.isEmpty())
     {

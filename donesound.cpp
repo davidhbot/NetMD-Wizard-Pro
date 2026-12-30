@@ -1,4 +1,5 @@
-// short pan flute arpeggio when all tracks are on the MiniDisc
+// short pan flute arpeggio when a transfer or download is done,
+// duck quack when it failed
 // (kept apart from mainwindow.cpp: windows.h macros)
 #include "donesound.h"
 #include <QApplication>
@@ -10,15 +11,14 @@
 #include <mmsystem.h>
 #endif
 
-namespace c2n
+namespace
 {
-    void playDoneSound()
+    /// wav must stay alive: PlaySound(SND_MEMORY | SND_ASYNC) reads from it
+    void playWav(QByteArray& wav, const char* resource)
     {
-        // PlaySound(SND_MEMORY | SND_ASYNC) needs the buffer to stay alive
-        static QByteArray wav;
         if (wav.isEmpty())
         {
-            QFile f(":/sound/done");
+            QFile f(resource);
             if (f.open(QIODevice::ReadOnly))
             {
                 wav = f.readAll();
@@ -33,5 +33,20 @@ namespace c2n
         }
 #endif
         QApplication::beep();
+    }
+}
+
+namespace c2n
+{
+    void playDoneSound()
+    {
+        static QByteArray wav;
+        playWav(wav, ":/sound/done");
+    }
+
+    void playErrorSound()
+    {
+        static QByteArray wav;
+        playWav(wav, ":/sound/error");
     }
 }
