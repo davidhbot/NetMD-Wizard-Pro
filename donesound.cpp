@@ -47,6 +47,7 @@ namespace c2n
     void playErrorSound()
     {
         static QByteArray wav;
-        playWav(wav, ":/sound/error");
+        // a local build may bring its own sound (res/private, not in the repo)
+        playWav(wav, QFile::exists(":/private/error") ? ":/private/error" : ":/sound/error");
     }
 }
