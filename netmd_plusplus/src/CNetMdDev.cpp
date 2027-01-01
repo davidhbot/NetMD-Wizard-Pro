@@ -740,8 +740,14 @@ std::string CNetMdDev::getDeviceId()
 //--------------------------------------------------------------------------
 bool CNetMdDev::deviceConnected()
 {
-    std::unique_lock<std::recursive_mutex> lock(mMtxDevAcc);
-    return mDevice.mDevHdl != nullptr;
+    // Called from the GUI thread: don't wait for a running command, a recorder
+    // which doesn't answer would block it for seconds. Use the last known state then.
+    std::unique_lock<std::recursive_mutex> lock(mMtxDevAcc, std::try_to_lock);
+    if (lock.owns_lock())
+    {
+        mLastConnected = (mDevice.mDevHdl != nullptr);
+    }
+    return mLastConnected;
 }
 
 //--------------------------------------------------------------------------

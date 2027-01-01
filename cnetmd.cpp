@@ -25,6 +25,7 @@
 #include <QRegularExpression>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include "defines.h"
 #include "helpers.h"
@@ -662,6 +663,77 @@ int CNetMD::getDiscInfo()
 }
 
 //--------------------------------------------------------------------------
+//! @brief      wait until the recorder is ready for a track. It still writes
+//!             its TOC some time after e.g. an erase; a transfer started then
+//!             can hang the recorder (Web MiniDisc waits in the same way).
+//!
+//! @return     0 -> go on; NETMDERR_NOTREADY / NETMDERR_CANCELLED -> don't send
+//--------------------------------------------------------------------------
+int CNetMD::waitReady()
+{
+    static constexpr int MAX_WAIT_MS     = 90000;  // TOC edit: about one minute
+    static constexpr int MAX_UNKNOWN_MS  = 3000;   // state we don't know: try the transfer
+    static constexpr int POLL_MS         = 500;
+
+    QElapsedTimer total, unknown;
+    total.start();
+    int ready = 0, last = -1;
+
+    while (total.elapsed() < MAX_WAIT_MS)
+    {
+        if (mCancelWait)
+        {
+            return netmd::NETMDERR_CANCELLED;
+        }
+
+        uint16_t  op   = 0;
+        bool      disc = false;
+        const int err  = mpApi->getOperatingStatus(op, disc);
+        const int now  = (err == netmd::NETMDERR_NO_ERROR) ? op : err;
+        if (now != last)
+        {
+            qInfo() << "recorder state before transfer:"
+                    << ((err == netmd::NETMDERR_NO_ERROR) ? QString("0x%1").arg(op, 4, 16, QChar('0')) : QString("error %1").arg(err))
+                    << "after" << total.elapsed() << "ms";
+            last = now;
+        }
+
+        if (err == netmd::NETMDERR_CMD_FAILED)
+        {
+            return netmd::NETMDERR_NO_ERROR;    // answers, but can't tell its state
+        }
+
+        const bool isReady = (err == netmd::NETMDERR_NO_ERROR) && ((op == 0xc5ff) || (op == 0xffff) || (op == 0xff27));
+        const bool isBusy  = (err != netmd::NETMDERR_NO_ERROR) || (op == 0xff23) || (op == 0xff24);
+
+        // twice in a row: the TOC update may start a moment after the command
+        ready = isReady ? (ready + 1) : 0;
+        if (ready >= 2)
+        {
+            return netmd::NETMDERR_NO_ERROR;
+        }
+
+        if (isReady || isBusy)
+        {
+            unknown.invalidate();
+        }
+        else if (!unknown.isValid())
+        {
+            unknown.start();
+        }
+        else if (unknown.elapsed() >= MAX_UNKNOWN_MS)
+        {
+            qWarning() << "unknown recorder state, trying the transfer";
+            return netmd::NETMDERR_NO_ERROR;
+        }
+        QThread::msleep(POLL_MS);
+    }
+
+    qCritical() << "recorder not ready after" << total.elapsed() << "ms: nothing sent";
+    return netmd::NETMDERR_NOTREADY;
+}
+
+//--------------------------------------------------------------------------
 //! @brief write audio track to MD
 //!
 //! @param[in] cmd write command
@@ -701,6 +773,11 @@ int CNetMD::writeTrack(const NetMDCmd& cmd, const QString& fName, const QString&
         qCritical() << "Wrong command given:" << static_cast<int>(cmd);
         ret = netmd::NETMDERR_OTHER;
         break;
+    }
+
+    if (ret == netmd::NETMDERR_NO_ERROR)
+    {
+        ret = waitReady();
     }
 
     if (ret == netmd::NETMDERR_NO_ERROR)

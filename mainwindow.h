@@ -186,6 +186,8 @@ protected:
 
     /// add a message to the session message list (newest first)
     void logMessage(ePopUp tp, const QString& caption, const QString& msg);
+    bool eraseReloadMissing();
+    void eraseReloadDone();
 
 private slots:
     //--------------------------------------------------------------------------
@@ -555,6 +557,9 @@ private:
     QLabel* mpDevStatus    = nullptr;
     QTimer* mpStatusTimer  = nullptr;
     int     mStatusErrors  = 0;
+    bool mEraseReload = false;  ///< erased on a MZ-NE810: TOC not written yet (press STOP or take the MD out)
+    bool mEraseTocEdit = false; ///< the recorder writes the TOC of this erase now
+    int mStatusSkip = 0;   ///< status ticks left out while the recorder does not answer
     int     mLastDisc      = -1;   ///< -1 unknown, 0 no disc, 1 disc
     int     mLastOp        = -1;   ///< last operating status read
     int     mNotReadyTries = 0;    ///< automatic reloads while the disc isn't read yet

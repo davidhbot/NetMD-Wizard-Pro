@@ -584,6 +584,9 @@ class CNetMdDev
     /// synchronize access to NetMD device
     std::recursive_mutex mMtxDevAcc;
 
+    /// last known result of deviceConnected()
+    std::atomic_bool mLastConnected{false};
+
     /// hotplug callback function
     EvtCallback mDevApiCallback;
 

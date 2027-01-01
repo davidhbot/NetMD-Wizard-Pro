@@ -231,7 +231,7 @@ public:
     QString currentDeviceId() const { return QString::fromStdString(mpApi->getDeviceId()); }
 
     /// cancel a running track transfer (thread safe); false clears the request
-    void cancelTransfer(bool cancel = true) { mpApi->cancelTransfer(cancel); }
+    void cancelTransfer(bool cancel = true) { mCancelWait = cancel; mpApi->cancelTransfer(cancel); }
 
     // --- playback on the device (synchronous, only while no job is running)
     int playerPlay();
@@ -307,6 +307,12 @@ protected:
 
     /// a new job must not overwrite the running title job: let it end first
     void waitForTitles();
+
+    /// wait until the recorder is ready for a track (thread); returns 0 or a NetMdErr
+    int waitReady();
+
+    /// set by cancelTransfer(), ends waitReady()
+    std::atomic<bool> mCancelWait{false};
 
     /// write all queued titles (thread); returns the number of errors
     int writeTitles();

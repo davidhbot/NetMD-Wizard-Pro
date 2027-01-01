@@ -429,11 +429,25 @@ void MainWindow::statusTick()
         setDevStatusText(tr("Recorder busy..."));
         return;
     }
+    if (mEraseReload)
+    {
+        // unplugged after the erase: that writes the TOC as well
+        const auto devs = mpNetMD->listDevices();
+        if (std::none_of(devs.cbegin(), devs.cend(), [](const CNetMD::MDDevice& d) { return d.mModel.contains("NE810"); }))
+        {
+            eraseReloadDone();
+        }
+    }
     if (!mpNetMD->deviceConnected())
     {
         mLastDisc     = -1;
         mStatusErrors = 0;
         setDevStatusText(tr("No recorder"));
+        return;
+    }
+    // a recorder which doesn't answer: ask less often, each try blocks the USB access for seconds
+    if ((mStatusErrors >= 2) && (++mStatusSkip % 5))
+    {
         return;
     }
     mpNetMD->pollStatusAsync();
@@ -475,6 +489,7 @@ void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int 
 
     if (opStatus == 0xff24)
     {
+        mEraseTocEdit = mEraseReload;
         // seen on the MZ-NE810 (not in Web MiniDisc's list)
         setDevStatusText(tr("TOC edit: don't unplug the recorder!"), true);
         return;
@@ -503,6 +518,7 @@ void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int 
         if ((mLastDisc == 0) && discNow && !isBusy())
         {
             // disc inserted: load it (shows the "Disc loaded" message)
+            eraseReloadDone();
             mLastDiscInfo.clear();
             on_pushLoadMD_clicked();
         }
@@ -514,6 +530,16 @@ void MainWindow::showDevStatus(int err, int opStatus, bool disc, int track, int 
         mLastDisc = discNow ? 1 : 0;
     }
 
+    if (mEraseReload && mEraseTocEdit && (opStatus == 0xc5ff) && (mLastDisc == 1))
+    {
+        // STOP was pressed on the recorder: TOC edit seen, now it is done
+        eraseReloadDone();
+    }
+    if (mEraseReload && (mLastDisc == 1))
+    {
+        setDevStatusText(tr("Erased: press STOP on the recorder"), true);
+        return;
+    }
     setDevStatusText(t);
 }
 
@@ -2092,6 +2118,11 @@ bool MainWindow::importProject(const QVector<QStringList>& records, const QStrin
         return false;   // plain title file
     }
 
+    if (eraseReloadMissing())
+    {
+        return true;    // nothing loaded: import again afterwards
+    }
+
     std::sort(pt.begin(), pt.end(), [](const PTrack& a, const PTrack& b) { return a.mIndex < b.mIndex; });
 
     const int modeIdx   = findModeKey(ui->cbxTranferMode, modeName);
@@ -2903,9 +2934,18 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                              tr("The recorder refused the track after receiving it: it couldn't write it to the disc. "
                                 "Check the disc: erase it in the recorder or try another MD."));
             }
+            else if (ret == netmd::NETMDERR_NOTREADY)
+            {
+                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"),
+                             tr("The recorder wasn't ready, nothing was sent. If it doesn't answer any more, unplug and "
+                                "re-plug its USB cable, re-load the MD, then start the transfer again."));
+            }
             else
             {
-                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"), tr("Error while track transfer. Sorry!"));
+                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"),
+                             tr("The transfer failed: the recorder stopped answering or refused the track. Unplug and re-plug "
+                                "its USB cable, re-load the MD, then start the transfer again. If it fails again, check "
+                                "the recorder's battery and try another MD."));
             }
             c2n::playErrorSound();
             return;
@@ -3421,7 +3461,45 @@ void MainWindow::eraseDisc()
     if (QMessageBox::question(this, tr("Question"), tr("Do you really want to erase the MD? This can't be undone!")) == QMessageBox::Yes)
     {
         enableDialogItems(false);
+
+        // MZ-NE810/NE910: the erase stays pending in the recorder, which says "ready"
+        // but hangs when a transfer starts: ask to take the MD out and put it back
+        const auto* conf = (mpMDmodel != nullptr) ? mpMDmodel->discConf() : nullptr;
+        if ((conf != nullptr) && conf->mDevice.contains("NE810"))
+        {
+            mEraseReload  = true;
+            mEraseTocEdit = false;
+            logMessage(ePopUp::WARNING, tr("Erase disc"),
+                       tr("After the erase, press STOP on the recorder (or take the MD out and put it back) before the next transfer."));
+        }
         mpNetMD->start({CNetMD::NetMDCmd::ERASE_DISC});
+    }
+}
+
+//--------------------------------------------------------------------------
+//! @brief      erased MD not taken out and put back yet? Tells the user.
+//!
+//! @return     true -> don't start a transfer
+//--------------------------------------------------------------------------
+bool MainWindow::eraseReloadMissing()
+{
+    if (mEraseReload)
+    {
+        logMessage(ePopUp::WARNING, tr("Transfer"),
+                   tr("Nothing was sent: the MD was just erased. Press STOP on the recorder (or take the MD out and put it "
+                      "back), wait for the message that it is ready, then start again."));
+        c2n::playErrorSound();
+    }
+    return mEraseReload;
+}
+
+//! the TOC was written (STOP pressed), the MD was put back, or the recorder was re-plugged
+void MainWindow::eraseReloadDone()
+{
+    if (mEraseReload)
+    {
+        mEraseReload = false;
+        logMessage(ePopUp::INFORMATION, tr("Erase disc"), tr("The recorder is ready for a transfer again."));
     }
 }
 
@@ -3431,6 +3509,11 @@ void MainWindow::on_pushTransfer_clicked()
     {
         // the button shows "Stop" while a transfer runs
         stopTransfer();
+        return;
+    }
+
+    if (eraseReloadMissing())
+    {
         return;
     }
 
