@@ -64,6 +64,7 @@
 #include <QStyleOptionSlider>
 #include "cueparser.h"
 #include "cmusicbrainzdlg.h"
+#include "ctrackiddlg.h"
 #include "helpers.h"
 
 using namespace c2n;
@@ -153,6 +154,12 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::transferFinished);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::netMdJobDone);
         connect(mpNetMD, &CNetMD::titlesDone, this, [this](int errors) {
+            if (mIdReload)
+            {
+                // show the recognised titles as they are on the disc
+                mIdReload = false;
+                QTimer::singleShot(500, this, [this]() { if (!isBusy()) on_pushLoadMD_clicked(); });
+            }
             if (errors > 0)
             {
                 logMessage(ePopUp::WARNING, tr("Titles"),
@@ -897,6 +904,11 @@ void MainWindow::catchJson(QString j)
         }
     }
 
+    if (!mIdTitles.isEmpty())
+    {
+        QTimer::singleShot(0, this, &MainWindow::writeIdTitles);
+    }
+
     // the recorder is still reading the disc (TOC): no capacity, flags are
     // meaningless -> don't report "not writeable", reload a bit later
     const auto* dcf = mpMDmodel->discConf();
@@ -1427,6 +1439,26 @@ void MainWindow::on_pushWriteTOC_clicked()
 //--------------------------------------------------------------------------
 namespace
 {
+    QString mdHelperScript()
+    {
+#ifdef Q_OS_MAC
+        // in the app bundle the helper's scripts live in Contents/Resources
+        return QDir(QApplication::applicationDirPath() + "/../Resources/md_download").absolutePath() + "/md_download.js";
+#else
+        return QApplication::applicationDirPath() + "/toolchain/md_download/md_download.js";
+#endif
+    }
+
+    QString mdHelperNode()
+    {
+#ifdef Q_OS_WIN
+        const QString node = QApplication::applicationDirPath() + "/toolchain/node.exe";
+#else
+        const QString node = QApplication::applicationDirPath() + "/toolchain/node";     // bundled in the Mac app
+#endif
+        return QFile::exists(node) ? node : QString("node");
+    }
+
     QString cleanFileName(QString s)
     {
         s.replace(QRegularExpression(R"([<>:"/\\|?*\x00-\x1f])"), "_");
@@ -1444,19 +1476,9 @@ void MainWindow::on_pushDownloadMD_clicked()
     }
 
     const QString appDir = QApplication::applicationDirPath();
-#ifdef Q_OS_MAC
-    // in the app bundle the helper's scripts live in Contents/Resources
-    const QString dlDir  = QDir(appDir + "/../Resources/md_download").absolutePath();
-#else
-    const QString dlDir  = appDir + "/toolchain/md_download";
-#endif
-    const QString script = dlDir + "/md_download.js";
-#ifdef Q_OS_WIN
-    QString node = appDir + "/toolchain/node.exe";
-#else
-    QString node = appDir + "/toolchain/node";     // bundled in the Mac app
-#endif
-    if (!QFile::exists(node)) node = "node";
+    const QString script = mdHelperScript();
+    const QString dlDir  = QFileInfo(script).absolutePath();
+    const QString node   = mdHelperNode();
     if (!QFile::exists(script))
     {
         logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
@@ -2205,8 +2227,44 @@ void MainWindow::on_pushMusicBrainz_clicked()
     CCDItemModel* cd = ui->tableViewCD->myModel();
     const bool hasDisc = (mpMDmodel != nullptr) && !mpMDmodel->discConf()->mDevice.isEmpty()
                          && (mpMDmodel->discConf()->mDevice != "unknown") && mpNetMD->deviceConnected();
-    const bool forMd = hasDisc && (mdTrackCount() > 0);
+    const bool listOk = (cd != nullptr) && (cd->rowCount() > 0);
+    bool mdOk         = hasDisc && (mdTrackCount() > 0);
 
+    if (mdOk && (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
+                 || (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK)))
+    {
+        logMessage(ePopUp::WARNING, tr("Find titles"), tr("The MD can't be written (protected or not writeable)."));
+        if (!listOk)
+        {
+            return;
+        }
+        mdOk = false;
+    }
+    if (!mdOk && !listOk)
+    {
+        logMessage(ePopUp::INFORMATION, tr("Find titles"), tr("No tracks: load an MD with tracks or fill the file list."));
+        return;
+    }
+
+    // the dialog can switch between MD and file list
+    bool forMd = mdOk;
+    while (findTitles(forMd, mdOk && listOk))
+    {
+        forMd = !forMd;
+    }
+}
+
+//--------------------------------------------------------------------------
+//! @brief      search dialog for the titles of the MD or the file list
+//!
+//! @param[in]  forMd  MD, else file list
+//! @param[in]  both   the user can choose between them
+//!
+//! @return     true: show the dialog for the other one
+//--------------------------------------------------------------------------
+bool MainWindow::findTitles(bool forMd, bool both)
+{
+    CCDItemModel* cd = ui->tableViewCD->myModel();
     QVector<int> secs;
     QString hint;
     nlohmann::json md;
@@ -2219,7 +2277,7 @@ void MainWindow::on_pushMusicBrainz_clicked()
             secs.append(jsonInt(t, "secs"));
         }
     }
-    else if ((cd != nullptr) && (cd->rowCount() > 0))
+    else
     {
         const c2n::AudioTracks at = cd->audioTracks();
         hint = ui->lineCDTitle->text();
@@ -2229,28 +2287,47 @@ void MainWindow::on_pushMusicBrainz_clicked()
         }
     }
 
-    if (secs.isEmpty())
+    int res;
+    QStringList titles;
+    QString disc;   // empty: keep the disc title
+    int first;      // 0-based
     {
-        logMessage(ePopUp::INFORMATION, tr("Find titles"), tr("No tracks: load an MD with tracks or fill the file list."));
-        return;
+        CMusicBrainzDlg dlg(secs, hint, forMd ? tr("Write titles to MD") : tr("Apply to file list"), this);
+        if (both)
+        {
+            dlg.offerTargets(forMd);
+        }
+        const bool canRecognise = !forMd || mpNetMD->homebrew();
+        dlg.setRecognise(canRecognise, canRecognise
+            ? tr("Recognise each track by its sound, like MusicBrainz Picard: for compilations no CD database knows")
+            : tr("Not possible with this recorder: put the MD into a Sony portable that can download tracks (e.g. MZ-NE810)."));
+        res    = dlg.exec();
+        titles = dlg.titles();
+        disc   = dlg.discTitle();
+        first  = dlg.startTrack();
     }
 
-    if (forMd && (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
-                  || (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK)))
+    if (res == CMusicBrainzDlg::SWITCH_TARGET)
     {
-        logMessage(ePopUp::WARNING, tr("Find titles"), tr("The MD can't be written (protected or not writeable)."));
-        return;
+        return true;
+    }
+    if (res == CMusicBrainzDlg::RECOGNISE)
+    {
+        if (forMd)
+        {
+            recogniseMd();
+        }
+        else
+        {
+            recogniseList();
+        }
+        return false;
+    }
+    if ((res != QDialog::Accepted) || (!forMd && (cd != ui->tableViewCD->myModel())))
+    {
+        return false;
     }
 
-    CMusicBrainzDlg dlg(secs, hint, forMd ? tr("Write titles to MD") : tr("Apply to file list"), this);
-    if (dlg.exec() != QDialog::Accepted)
-    {
-        return;
-    }
-
-    const QStringList titles = dlg.titles();
-    const QString disc       = dlg.discTitle();   // empty: keep the disc title
-    const int first          = dlg.startTrack();  // 0-based
     const int n = qMin(titles.size(), secs.size() - first);
 
     if (forMd)
@@ -2279,6 +2356,121 @@ void MainWindow::on_pushMusicBrainz_clicked()
         ui->tableViewCD->viewport()->update();
         logMessage(ePopUp::INFORMATION, tr("Find titles"),
                    tr("%n title(s) from MusicBrainz set in the file list.", nullptr, n));
+    }
+    return false;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      recognise the tracks of the file list by their sound
+//--------------------------------------------------------------------------
+void MainWindow::recogniseList()
+{
+    CCDItemModel* cd = ui->tableViewCD->myModel();
+    if (isBusy() || (cd == nullptr) || (cd->rowCount() == 0))
+    {
+        return;
+    }
+
+    CTrackIdDlg dlg(cd->audioTracks(), mpRipper, !mpSettings->noArtistInTitle(), this);
+    // the list may be replaced while the dialog is open (MD or CD events)
+    if ((dlg.exec() != QDialog::Accepted) || (cd != ui->tableViewCD->myModel()))
+    {
+        return;
+    }
+
+    const QStringList titles = dlg.titles();
+    int n = 0;
+    for (int i = 0; i < qMin(titles.size(), cd->rowCount()); i++)
+    {
+        if (!titles[i].isEmpty())
+        {
+            cd->setData(cd->index(i, 0), titles[i], Qt::EditRole);
+            n++;
+        }
+    }
+    ui->tableViewCD->viewport()->update();
+    logMessage(ePopUp::INFORMATION, tr("Recognise tracks"), tr("%n title(s) set in the file list.", nullptr, n));
+}
+
+//--------------------------------------------------------------------------
+//! @brief      recognise the tracks of the MD by their sound (recorders that
+//!             allow the track download)
+//--------------------------------------------------------------------------
+void MainWindow::recogniseMd()
+{
+    if (isBusy() || (mpMDmodel == nullptr) || !mpNetMD->deviceConnected() || !mpNetMD->homebrew() || (mdTrackCount() == 0))
+    {
+        return;
+    }
+    if (!(mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITEABLE)
+        || (mpMDmodel->discConf()->mDiscFlags & eDiscFlags::WRITE_LOCK))
+    {
+        logMessage(ePopUp::WARNING, tr("Recognise tracks"), tr("The MD can't be written (protected or not writeable)."));
+        return;
+    }
+
+    c2n::AudioTracks tracks;
+    const nlohmann::json md = mpMDmodel->exportJson();
+    for (const auto& t : md["tracks"])
+    {
+        c2n::STrackInfo ti(realTitle(t, "name"));
+        ti.mCDTrackNo = jsonInt(t, "no");      // 0-based MD track
+        ti.mLbCount   = static_cast<long>(jsonInt(t, "secs")) * CDIO_CD_FRAMES_PER_SEC;
+        tracks.append(ti);
+    }
+
+    CTrackIdDlg::MdReader reader;
+    reader.mNode   = mdHelperNode();
+    reader.mScript = mdHelperScript();
+    reader.mDevice = mpNetMD->currentDeviceId();
+
+    // release the recorder: the helper opens it itself
+    enableDialogItems(false);
+    mpNetMD->disconnectDevice();
+
+    mIdTitles.clear();
+    CTrackIdDlg dlg(tracks, mpRipper, !mpSettings->noArtistInTitle(), this, reader);
+    if (dlg.exec() == QDialog::Accepted)
+    {
+        const QStringList titles = dlg.titles();
+        for (int i = 0; i < titles.size(); i++)
+        {
+            if (!titles[i].isEmpty())
+            {
+                mIdTitles.insert(tracks[i].mCDTrackNo, titles[i]);
+            }
+        }
+        mIdTrackCount = tracks.size();
+    }
+
+    // reconnect; the titles are written when the disc is loaded
+    on_pushLoadMD_clicked();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      write the recognised titles to the MD just loaded
+//--------------------------------------------------------------------------
+void MainWindow::writeIdTitles()
+{
+    if (mIdTitles.isEmpty() || (mpMDmodel == nullptr) || !mpNetMD->deviceConnected()
+        || (mpMDmodel->discConf()->mTotTime <= 0))
+    {
+        return;     // not ready yet: the next load tries again
+    }
+
+    const QMap<int, QString> titles = mIdTitles;
+    mIdTitles.clear();
+    if (mdTrackCount() != mIdTrackCount)
+    {
+        logMessage(ePopUp::WARNING, tr("Recognise tracks"), tr("Another MD was inserted: no title written."));
+        return;
+    }
+
+    logMessage(ePopUp::INFORMATION, tr("Recognise tracks"), tr("Writing %n title(s) to the MD.", nullptr, titles.size()));
+    mIdReload = true;
+    for (auto it = titles.cbegin(); it != titles.cend(); ++it)
+    {
+        mpNetMD->queueTitle({CNetMD::NetMDCmd::RENAME_TRACK, it.value(), "", "", static_cast<int16_t>(it.key() + 1)});
     }
 }
 

@@ -6,11 +6,14 @@
 // usage:  node md_download.js list
 //         node md_download.js probe    <job.json>
 //         node md_download.js download <job.json>
+//         node md_download.js sample   <job.json>   (start of each track as WAV, to recognise it;
+//                                                   "stop" on stdin ends it after the current track)
 //
 // job.json: {
 //   "device": "1-5.1.4",            // libusb "bus-port.port" id, "" = first NetMD device
 //   "ffmpeg": "C:/.../ffmpeg.exe",
 //   "tmpDir": "C:/.../Temp",
+//   "seconds": 50,                  // sample only: SP seconds to read of each track
 //   "tracks": [ { "track": 0, "out": "C:/.../01 Title.flac",
 //                 "meta": { "title": "...", "artist": "...", "album": "...", "track": "1/8" } } ]
 // }
@@ -66,7 +69,7 @@ async function openDevice(wanted) {
     return { netmd, iface: new NetMDInterface(netmd), name: found.name };
 }
 
-function runFfmpeg(ffmpeg, input, output, meta) {
+function runFfmpeg(ffmpeg, input, output, meta, format) {
     return new Promise((resolve, reject) => {
         const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-map_metadata', '-1'];
         for (const [k, v] of Object.entries(meta || {})) {
@@ -74,13 +77,71 @@ function runFfmpeg(ffmpeg, input, output, meta) {
                 args.push('-metadata', `${k}=${v}`);
             }
         }
-        args.push('-c:a', 'flac', '-sample_fmt', 's16', '-compression_level', '8', output);
+        args.push(...(format || ['-c:a', 'flac', '-sample_fmt', 's16', '-compression_level', '8']), output);
         const p = spawn(ffmpeg, args, { windowsHide: true });
         let err = '';
         p.stderr.on('data', (d) => (err += d.toString()));
         p.on('error', reject);
         p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg failed (${code}): ${err.trim()}`))));
     });
+}
+
+// Some encoders allocate a few bits more than the 212 bytes of an ATRAC1 sound
+// unit hold. Recorders play that, ffmpeg drops the whole frame (gaps in the
+// music): give up the highest band of such a unit instead.
+function fixAtrac1(aea) {
+    const SPECS = [].concat(...[[8, 4], [4, 4], [8, 4], [6, 12], [7, 4], [9, 4], [10, 4], [12, 8], [20, 8]].map(([s, n]) => Array(n).fill(s)));
+    const BFUS = [20, 28, 32, 36, 40, 44, 48, 52], EXTRA1 = [0, 112, 176, 208], EXTRA2 = [0, 24, 36, 48, 72, 108, 132, 156];
+    let fixed = 0;
+    for (let o = 2048; o + 212 <= aea.length; o += 212) {
+        const head = aea[o + 1], count = BFUS[head >> 5];
+        const wordLen = (i) => (i & 1 ? aea[o + 2 + (i >> 1)] & 15 : aea[o + 2 + (i >> 1)] >> 4);
+        let bits = count * 10 + 32 + EXTRA1[(head >> 3) & 3] + EXTRA2[head & 7] * 2;
+        for (let i = 0; i < count; i++) if (wordLen(i)) bits += (wordLen(i) + 1) * SPECS[i];
+        if (bits > 212 * 8) fixed++;
+        for (let i = count - 1; i >= 0 && bits > 212 * 8; i--) {
+            if (!wordLen(i)) continue;
+            bits -= (wordLen(i) + 1) * SPECS[i];
+            aea[o + 2 + (i >> 1)] &= i & 1 ? 0xf0 : 0x0f;
+        }
+    }
+    return fixed;
+}
+
+async function sampleTracks(job) {
+    let stop = false, ok = 0, failed = 0;
+    process.stdin.on('data', () => (stop = true));
+    await withDevice(job, async (esm) => {
+        if (!isCompatible(AtracRecovery, esm.device)) {
+            throw new Error('This recorder (firmware ' + (esm.device.versionCode || '?') + ') is not supported');
+        }
+        const downloader = await esm.require(getBestSuited(AtracRecovery, esm.device));
+        try {
+            for (let i = 0; i < job.tracks.length && !stop; i++) {
+                const t = job.tracks[i];
+                emit({ ev: 'reading', index: i });
+                try {
+                    const { data, extension } = await downloader.downloadTrack(t.track, undefined, { secondsToRead: job.seconds || 50 });
+                    if (extension === 'aea') fixAtrac1(data);
+                    const tmp = `${t.out}.${extension}`;
+                    fs.writeFileSync(tmp, data);
+                    try {
+                        await runFfmpeg(job.ffmpeg, tmp, t.out, null, ['-c:a', 'pcm_s16le', '-ar', '44100', '-f', 'wav']);
+                    } finally {
+                        try { fs.unlinkSync(tmp); } catch (_) { /* ignore */ }
+                    }
+                    emit({ ev: 'done', index: i, file: t.out });
+                    ok++;
+                } catch (e) {
+                    failed++;
+                    emit({ ev: 'error', index: i, msg: String(e && e.message ? e.message : e) });
+                }
+            }
+        } finally {
+            await esm.unload(downloader);
+        }
+    });
+    emit({ ev: 'finished', ok, failed });
 }
 
 async function withDevice(job, fn) {
@@ -117,6 +178,11 @@ async function main() {
         return;
     }
 
+    if (cmd === 'sample') {
+        await sampleTracks(job);
+        return;
+    }
+
     if (cmd !== 'download') throw new Error(`unknown command ${cmd}`);
 
     let ok = 0, failed = 0;
@@ -134,6 +200,7 @@ async function main() {
                     const { data, extension } = await downloader.downloadTrack(t.track, (p) => {
                         emit({ ev: 'progress', index: i, read: p.read, total: p.total, action: p.action });
                     });
+                    if (extension === 'aea') fixAtrac1(data);
                     const tmp = path.join(job.tmpDir, `md_download_${process.pid}_${t.track}.${extension}`);
                     fs.writeFileSync(tmp, data);
                     status(`Encoding FLAC: ${path.basename(t.out)}`);

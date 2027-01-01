@@ -43,6 +43,7 @@ If you like this program, please support the original developer (Jo2003) through
     <li><a style="color: #3499b3; font-weight: bold;" href="https://github.com/cybercase/webminidisc">webminidisc</a> - the idea behind all of that</li>
     <li><a style="color: #3499b3; font-weight: bold;" href="https://taglib.org/">taglib</a> - for make reading tags much easier</li>
     <li><a style="color: #3499b3; font-weight: bold;" href="https://www.ffmpeg.org/">ffmpeg</a> - for encoding <b>xxx</b> to compatible wav files</li>
+    <li><a style="color: #3499b3; font-weight: bold;" href="https://acoustid.org/">AcoustID / Chromaprint</a> and <a style="color: #3499b3; font-weight: bold;" href="https://musicbrainz.org/">MusicBrainz</a> - for recognising tracks by their sound</li>
     <li><a style="color: #3499b3; font-weight: bold;" href="https://www.qt.io/">Qt</a> - One framework to rule them all</li>
 </ul>
 <b>Further thanks to:</b>

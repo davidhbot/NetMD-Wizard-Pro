@@ -97,6 +97,14 @@ jobs:
           file "$MACOS/ffmpeg"
           chmod +x "$MACOS/atracdenc" "$MACOS/ffmpeg"
 
+          # fingerprint tool for "Recognise" (Chromaprint, LGPL 2.1)
+          FP=chromaprint-fpcalc-1.6.2-macos-universal
+          curl -fsSLO "https://github.com/acoustid/chromaprint/releases/download/v1.6.2/$FP.tar.gz"
+          echo "53d9368f96017fb288d74f6ed4d928f7bbbfb2ff81e69b4ef67b6ceeb217d9b2  $FP.tar.gz" | shasum -a 256 -c -
+          tar xzf "$FP.tar.gz"
+          cp "$(find "$FP" -type f -name fpcalc | head -1)" "$MACOS/fpcalc"
+          chmod +x "$MACOS/fpcalc"
+
           # "Download tracks" helper: Node.js + md_download
           NODE_VER=v20.18.1
           curl -sL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-darwin-${{ matrix.node }}.tar.gz" | tar xz

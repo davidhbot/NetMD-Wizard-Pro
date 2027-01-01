@@ -229,6 +229,10 @@ private slots:
     //--------------------------------------------------------------------------
     void on_pushExportCSV_clicked();
     void on_pushMusicBrainz_clicked();
+    bool findTitles(bool forMd, bool both);
+    void recogniseList();
+    void recogniseMd();
+    void writeIdTitles();
 
     //--------------------------------------------------------------------------
     //! @brief      download MD tracks to FLAC (supported Sony portables)
@@ -432,6 +436,9 @@ private:
     QStringList mDropArtists;   ///< artists (album artist preferred) of dropped files
     QStringList mDropAlbums;    ///< albums of dropped files
     QString mLastAutoTitle;     ///< last disc title built from tags
+    QMap<int, QString> mIdTitles;       ///< recognised titles to write once the MD is loaded (0-based track)
+    int  mIdTrackCount = 0;             ///< track count of the MD they belong to
+    bool mIdReload     = false;         ///< load the MD again when they are written
 
     // --- MD player
     QTimer* mpPlayTimer = nullptr;  ///< polls playback position

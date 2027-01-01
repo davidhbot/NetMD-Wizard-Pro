@@ -27,6 +27,7 @@ class QLineEdit;
 class QTreeWidget;
 class QLabel;
 class QCheckBox;
+class QComboBox;
 class QPushButton;
 class QSpinBox;
 class QKeyEvent;
@@ -44,6 +45,20 @@ public:
     //! @param hint   current disc title ("Artist - Album" is split)
     //! @param target what "apply" does (button text)
     CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, const QString& target, QWidget* parent = nullptr);
+
+    //! results besides Accepted / Rejected
+    enum Result
+    {
+        SWITCH_TARGET = 2,   ///< titles for the other list (MD / file list)
+        RECOGNISE     = 3,   ///< recognise the tracks by their sound instead
+    };
+
+    //! MD and file list both have tracks: let the user choose
+    void offerTargets(bool md);
+
+    //! @param possible  false: button disabled
+    //! @param tip       tool tip of the button
+    void setRecognise(bool possible, const QString& tip);
 
     QString discTitle() const;   ///< chosen disc title
     QStringList titles() const;  ///< chosen track titles (in order)
@@ -95,6 +110,9 @@ private:
     QLineEdit*   mpAlbum;
     QPushButton* mpSearch;
     QPushButton* mpByLength;
+    QPushButton* mpRecognise;
+    QLabel*      mpTargetLabel;
+    QComboBox*   mpTarget;
     QTreeWidget* mpReleases;
     QTreeWidget* mpTracks;
     QLabel*      mpStatus;

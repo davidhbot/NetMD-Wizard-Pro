@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU General Public License
  */
 #pragma once
+#include <atomic>
 #include <QObject>
 #include <QMap>
 #include <QTimer>
@@ -121,6 +122,20 @@ public:
     //! @return     0 on success
     //--------------------------------------------------------------------------
     int ripThread(int track, const QString& fName, const SParanoia* paranoia);
+
+    //--------------------------------------------------------------------------
+    //! @brief      read the start of a CD track, fast and without paranoia
+    //!             (good enough to recognise the music); runs in the caller's
+    //!             thread
+    //!
+    //! @param[in]  track  The track number
+    //! @param[in]  fName  The wave file to write
+    //! @param[in]  secs   seconds to read at most
+    //! @param[in]  stop   set by another thread to give up
+    //!
+    //! @return     true on success
+    //--------------------------------------------------------------------------
+    bool readSample(int track, const QString& fName, int secs, const std::atomic<bool>& stop);
 
     //--------------------------------------------------------------------------
     //! @brief      get device info

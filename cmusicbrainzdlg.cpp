@@ -28,6 +28,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QVBoxLayout>
@@ -69,6 +70,13 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     mpAlbum    = new QLineEdit(this);
     mpSearch   = new QPushButton(tr("Search"), this);
     mpByLength = new QPushButton(tr("Search by track lengths"), this);
+    mpRecognise = new QPushButton(tr("Recognise"), this);
+    mpRecognise->setEnabled(false);
+    mpTargetLabel = new QLabel(tr("Titles for:"), this);
+    mpTarget      = new QComboBox(this);
+    mpTarget->addItems({tr("MiniDisc"), tr("File list")});
+    mpTargetLabel->hide();
+    mpTarget->hide();
     mpArtist->setPlaceholderText(tr("Artist"));
     mpAlbum->setPlaceholderText(tr("Album"));
 
@@ -84,12 +92,15 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     }
 
     auto* searchRow = new QHBoxLayout;
+    searchRow->addWidget(mpTargetLabel);
+    searchRow->addWidget(mpTarget);
     searchRow->addWidget(new QLabel(tr("Artist:"), this));
     searchRow->addWidget(mpArtist, 2);
     searchRow->addWidget(new QLabel(tr("Album:"), this));
     searchRow->addWidget(mpAlbum, 3);
     searchRow->addWidget(mpSearch);
     searchRow->addWidget(mpByLength);
+    searchRow->addWidget(mpRecognise);
 
     mpReleases = new QTreeWidget(this);
     mpReleases->setHeaderLabels({tr("Album"), tr("Artist"), tr("Release"), tr("Tracks"), tr("Match")});
@@ -156,6 +167,13 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     connect(mpArtist, &QLineEdit::returnPressed, this, &CMusicBrainzDlg::search);
     connect(mpAlbum, &QLineEdit::returnPressed, this, &CMusicBrainzDlg::search);
     connect(mpByLength, &QPushButton::clicked, this, &CMusicBrainzDlg::lookupToc);
+    connect(mpRecognise, &QPushButton::clicked, this, [this]() { done(RECOGNISE); });
+    connect(mpTarget, QOverload<int>::of(&QComboBox::activated), this, [this](int i) {
+        if (i != mpTarget->property("current").toInt())
+        {
+            done(SWITCH_TARGET);
+        }
+    });
     connect(mpReleases, &QTreeWidget::currentItemChanged, this, &CMusicBrainzDlg::showCandidate);
     connect(mpWithArtist, &QCheckBox::toggled, this, &CMusicBrainzDlg::showCandidate);
     connect(mpSetDisc, &QCheckBox::toggled, mpDiscArtist, &QCheckBox::setEnabled);
@@ -185,6 +203,20 @@ CMusicBrainzDlg::CMusicBrainzDlg(const QVector<int>& secs, const QString& hint, 
     {
         mpStatus->setText(tr("Enter artist and / or album, then Search."));
     }
+}
+
+void CMusicBrainzDlg::offerTargets(bool md)
+{
+    mpTarget->setCurrentIndex(md ? 0 : 1);
+    mpTarget->setProperty("current", md ? 0 : 1);
+    mpTargetLabel->show();
+    mpTarget->show();
+}
+
+void CMusicBrainzDlg::setRecognise(bool possible, const QString& tip)
+{
+    mpRecognise->setEnabled(possible);
+    mpRecognise->setToolTip(tip);
 }
 
 //--------------------------------------------------------------------------
@@ -250,7 +282,9 @@ void CMusicBrainzDlg::lookupToc()
             fillList();
             if (mCands.size() == before)
             {
-                mpStatus->setText(tr("No CD with these track lengths found. Try artist / album."));
+                mpStatus->setText(mpRecognise->isEnabled()
+                    ? tr("No CD with these track lengths found. Click \"Recognise\" to identify each track by its sound, or try artist / album.")
+                    : tr("No CD with these track lengths found. Try artist / album."));
             }
         });
 }

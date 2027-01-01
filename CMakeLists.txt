@@ -102,6 +102,7 @@ add_executable(netmd_wizard
     ccddb.cpp
     ccddbentriesdialog.cpp
     cmusicbrainzdlg.cpp
+    ctrackiddlg.cpp
     ccditemmodel.cpp
     ccdtableview.cpp
     ccliprocess.cpp

@@ -309,6 +309,49 @@ int CJackTheRipper::ripThread(int track, const QString &fName, const SParanoia* 
 }
 
 //--------------------------------------------------------------------------
+//! @brief      read the start of a CD track for recognition
+//--------------------------------------------------------------------------
+bool CJackTheRipper::readSample(int track, const QString& fName, int secs, const std::atomic<bool>& stop)
+{
+    if ((mpCDIO == nullptr) || (mpCDAudio == nullptr)
+        || (track < cdio_get_first_track_num(mpCDIO)) || (track > cdio_get_last_track_num(mpCDIO))
+        || (cdio_get_track_format(mpCDIO, track) != TRACK_FORMAT_AUDIO))
+    {
+        return false;
+    }
+
+    const lsn_t first = cdio_cddap_track_firstsector(mpCDAudio, track);
+    const lsn_t last  = cdio_cddap_track_lastsector(mpCDAudio, track);
+    const long  want  = qMin<long>(last - first + 1, static_cast<long>(secs) * CDIO_CD_FRAMES_PER_SEC);
+
+    QFile f(fName);
+    if ((want <= 0) || !f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        return false;
+    }
+    audio::writeWaveHeader(f, want * CDIO_CD_FRAMESIZE_RAW);
+
+    constexpr long CHUNK = 25;   // a third of a second
+    QByteArray buf(CHUNK * CDIO_CD_FRAMESIZE_RAW, 0);
+    for (long done = 0; done < want;)
+    {
+        if (stop)
+        {
+            return false;
+        }
+        const long got = cdio_cddap_read(mpCDAudio, buf.data(), first + done, qMin(CHUNK, want - done));
+        if (got <= 0)
+        {
+            qWarning() << "CD read error, track" << track << "sector" << (first + done) << "error" << got;
+            return false;
+        }
+        f.write(buf.constData(), got * CDIO_CD_FRAMESIZE_RAW);
+        done += got;
+    }
+    return true;
+}
+
+//--------------------------------------------------------------------------
 //! @brief      copy shop thread ended
 //--------------------------------------------------------------------------
 void CJackTheRipper::copyDone()
