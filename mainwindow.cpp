@@ -2869,8 +2869,14 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
         {
             mHasPendingProject = false;
             mPendingSrc.clear();
+            QString unreadable;     // the track to send was never written: the recorder isn't to blame
             for (auto& t : mWorkQueue)
             {
+                if ((t.mStep == WorkStep::TRANSFER) && !QFile::exists(t.mFileName))
+                {
+                    unreadable = t.mTitle;
+                }
+
                 // mark all tracks as failed
                 t.mStep = WorkStep::FAILED;
 
@@ -2884,7 +2890,13 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
             mWorkQueue.clear();
             mpRipper->removeTemp();
             enableDialogItems(true);
-            if (ret == netmd::NETMDERR_CMD_INVALID)
+            if (!unreadable.isNull())
+            {
+                delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"),
+                             tr("The audio of \"%1\" couldn't be read, nothing was sent to the recorder. "
+                                "Check the audio file, or convert it to another format (e.g. FLAC).").arg(unreadable));
+            }
+            else if (ret == netmd::NETMDERR_CMD_INVALID)
             {
                 // the recorder got all data but refused to record it
                 delayedPopUp(ePopUp::CRITICAL, tr("Transfer Error!"),

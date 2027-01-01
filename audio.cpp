@@ -98,30 +98,42 @@ int extractRange(const QString& srcName, const QString& trgName, long start, lon
 //--------------------------------------------------------------------------
 int stripWaveHeader(QFile& fWave, size_t& waveDataSize)
 {
-    int ret = 0;
+    // walk through the chunks: some programs write large ones
+    // (JUNK, bext, LIST ...) in front of the audio data
     fWave.seek(0);
-    try
+    const QByteArray riff = fWave.read(12);
+    if (riff.startsWith("RIFF") && (riff.mid(8, 4) == "WAVE"))
     {
-        // read WAV header
-        QByteArray data = fWave.read(2048);
-        int pos;
+        QByteArray head;
+        while ((head = fWave.read(8)).size() == 8)
+        {
+            const qint64 size = qFromLittleEndian<quint32>(head.constData() + 4);
+            if (head.startsWith("data"))
+            {
+                // the size may be too large (e.g. recording was interrupted)
+                waveDataSize = static_cast<size_t>(qMin(size, fWave.size() - fWave.pos()));
+                return 0;
+            }
+            const qint64 next = fWave.pos() + size + (size & 1);   // chunks are word aligned
+            if ((next >= fWave.size()) || !fWave.seek(next))
+            {
+                break;
+            }
+        }
+    }
 
-        if ((pos = data.indexOf("data")) == -1)
-        {
-            throw std::runtime_error(R"("data" marker not detected!)");
-        }
-        else
-        {
-            waveDataSize = qFromLittleEndian<uint32_t>(static_cast<const char*>(data) + pos + 4);
-            fWave.seek(pos + 8);
-        }
-    }
-    catch (const std::exception& e)
+    // wrong chunk sizes (seen in ATRAC wave files): look for the marker
+    fWave.seek(0);
+    const QByteArray data = fWave.read(2048);
+    const int pos         = data.indexOf("data");
+    if ((pos == -1) || (pos + 8 > data.size()))
     {
-        qInfo() << e.what();
-        ret = -1;
+        qInfo() << R"("data" marker not detected!)";
+        return -1;
     }
-    return ret;
+    waveDataSize = qFromLittleEndian<uint32_t>(data.constData() + pos + 4);
+    fWave.seek(pos + 8);
+    return 0;
 }
 
 //------------------------------------------------------------------------------
