@@ -39,7 +39,30 @@ public:
     //--------------------------------------------------------------------------
     explicit CMDTreeView(QWidget* parent);
 
+    //--------------------------------------------------------------------------
+    //! @brief      split a pasted track list into titles: one title per line,
+    //!             without track numbers and times (if all lines have them)
+    //!
+    //! @param[in]  text  pasted text
+    //!
+    //! @return     titles
+    //--------------------------------------------------------------------------
+    static QStringList parseTitleList(const QString& text);
+
 protected:
+    //--------------------------------------------------------------------------
+    //! @brief      paste key: write the copied titles
+    //--------------------------------------------------------------------------
+    void keyPressEvent(QKeyEvent *event) override;
+
+    //--------------------------------------------------------------------------
+    //! @brief      a title editor closes; Enter goes on with the next title
+    //!
+    //! @param      editor  the editor widget
+    //! @param[in]  hint    what to do next
+    //--------------------------------------------------------------------------
+    void closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint hint) override;
+
     //--------------------------------------------------------------------------
     //! @brief      scale columns on size change
     //!
@@ -135,6 +158,11 @@ private slots:
     //--------------------------------------------------------------------------
     void slotExportTitles();
 
+    //--------------------------------------------------------------------------
+    //! @brief      write the copied title list from the current track on
+    //--------------------------------------------------------------------------
+    void slotPasteTitles();
+
 private:
     /// add group action
     QAction* mpaAddGroup;
@@ -150,4 +178,7 @@ private:
 
     /// export title list
     QAction* mpaExportTilteList;
+
+    /// paste title list
+    QAction* mpaPasteTitles;
 };

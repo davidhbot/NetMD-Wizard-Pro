@@ -24,6 +24,11 @@
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QStandardPaths>
+#include <QClipboard>
+#include <QKeyEvent>
+#include <QRegularExpression>
+#include <QTimer>
+#include <functional>
 #include "cnamingdialog.h"
 #include "defines.h"
 
@@ -34,6 +39,24 @@ namespace
     {
     public:
         using ShadowTextDelegate::ShadowTextDelegate;
+
+        std::function<void()> mPasteList;   ///< a title list is pasted into an editor
+
+        //! several titles pasted into an open editor: they go to several tracks
+        bool eventFilter(QObject* o, QEvent* e) override
+        {
+            if ((e->type() == QEvent::KeyPress) && static_cast<QKeyEvent*>(e)->matches(QKeySequence::Paste)
+                && mPasteList && (CMDTreeView::parseTitleList(QApplication::clipboard()->text()).size() > 1))
+            {
+                if (auto* ed = qobject_cast<QWidget*>(o))
+                {
+                    emit closeEditor(ed, QAbstractItemDelegate::RevertModelCache);
+                    mPasteList();
+                    return true;
+                }
+            }
+            return ShadowTextDelegate::eventFilter(o, e);
+        }
 
         static int numWidth(const QFontMetrics& fm)
         {
@@ -113,7 +136,9 @@ namespace
 CMDTreeView::CMDTreeView(QWidget *parent)
     :QTreeView(parent)
 {
-    setItemDelegate(new TrackNoDelegate(this));
+    auto* dlg = new TrackNoDelegate(this);
+    dlg->mPasteList = [this]() { QTimer::singleShot(0, this, &CMDTreeView::slotPasteTitles); };
+    setItemDelegate(dlg);
     createActions();
 }
 
@@ -123,6 +148,161 @@ void CMDTreeView::resizeEvent(QResizeEvent *e)
     setColumnWidth(0, (width() / 100) * 80);
     setColumnWidth(1, (width() / 100) * 5);
     setColumnWidth(2, (width() / 100) * 10);
+}
+
+void CMDTreeView::closeEditor(QWidget *editor, QAbstractItemDelegate::EndEditHint hint)
+{
+    // only Enter gives SubmitModelCache (focus loss: NoHint, Esc: RevertModelCache):
+    // go on with the next title like Tab does, but stop at the last one
+    if ((hint == QAbstractItemDelegate::SubmitModelCache) && indexBelow(currentIndex()).isValid())
+    {
+        hint = QAbstractItemDelegate::EditNextItem;
+    }
+    QTreeView::closeEditor(editor, hint);
+}
+
+void CMDTreeView::keyPressEvent(QKeyEvent *event)
+{
+    if (event->matches(QKeySequence::Paste))
+    {
+        slotPasteTitles();
+        event->accept();
+        return;
+    }
+    QTreeView::keyPressEvent(event);
+}
+
+QStringList CMDTreeView::parseTitleList(const QString& text)
+{
+    QStringList lines;
+    for (const QString& l : text.split(QRegularExpression("[\\r\\n]+")))
+    {
+        const QString s = l.simplified();
+        if (!s.isEmpty())
+        {
+            lines << s;
+        }
+    }
+    if (lines.size() < 2)
+    {
+        return lines;   // one line can't tell a track number from a title like "99 Luftballons"
+    }
+
+    // removes what the expression finds, only if every line has it and keeps some text
+    auto strip = [&lines](const QRegularExpression& re, bool counting) {
+        QStringList out;
+        int prev = -1;
+        for (const QString& l : lines)
+        {
+            const QRegularExpressionMatch m = re.match(l);
+            if (!m.hasMatch())
+            {
+                return;
+            }
+            if (counting)
+            {
+                const int no = m.captured(1).toInt();
+                if ((prev >= 0) && (no != prev + 1))
+                {
+                    return;
+                }
+                prev = no;
+            }
+            QString s = l;
+            s.remove(m.capturedStart(), m.capturedLength());
+            s = s.trimmed();
+            if (s.isEmpty())
+            {
+                return;
+            }
+            out << s;
+        }
+        lines = out;
+    };
+
+    const QString time = "[\\[(]?(?:\\d{1,2}:)?\\d{1,2}:\\d{2}[\\])]?";
+    const QString sep  = QString::fromUtf8("[-\u2013\u2014|]");
+    const QRegularExpression lead("^" + time + "(?:\\s*" + sep + "+\\s*|\\s+)");
+    const QRegularExpression trail("(?:\\s*" + sep + "+\\s*|\\s+)" + time + "$");
+    const QRegularExpression num("^\\[?(\\d{1,3})(?!\\d)\\]?\\s*(?:[.):]|" + sep + ")*\\s*");
+
+    strip(lead, false);     // "0:00 Title" / "0:00 1. Title"
+    strip(num, true);       // "1. Title", "01 - Title", "1 Title" (counting up)
+    strip(lead, false);     // "1. 0:00 Title"
+    strip(trail, false);    // "Title 3:45", "Title (3:45)"
+    return lines;
+}
+
+void CMDTreeView::slotPasteTitles()
+{
+    const QStringList titles = parseTitleList(QApplication::clipboard()->text());
+    if ((model() == nullptr) || titles.isEmpty())
+    {
+        return;
+    }
+
+    // all tracks in disc order; groups are skipped
+    QVector<QPersistentModelIndex> tracks;
+    std::function<void(const QModelIndex&)> walk = [&](const QModelIndex& parent) {
+        for (int r = 0; r < model()->rowCount(parent); r++)
+        {
+            const QModelIndex i = model()->index(r, 0, parent);
+            if (i.data(CMDTreeModel::TrackNoRole).toInt() >= 0)
+            {
+                tracks.append(i);
+            }
+            walk(i);
+        }
+    };
+    walk(QModelIndex());
+
+    // start: current track, first track of the current group, else the first track
+    QModelIndex cur = currentIndex().sibling(currentIndex().row(), 0);
+    if (cur.isValid() && (cur.data(CMDTreeModel::TrackNoRole).toInt() < 0) && cur.parent().isValid())
+    {
+        cur = model()->index(0, 0, cur);
+    }
+    const int first = qMax(0, tracks.indexOf(QPersistentModelIndex(cur)));
+    const int n     = qMin(titles.size(), tracks.size() - first);
+    if (n < 1)
+    {
+        return;
+    }
+
+    // the old titles are lost: show what will be written
+    QStringList preview;
+    for (int i = 0; i < n; i++)
+    {
+        preview << QString("%1.  %2").arg(tracks[first + i].data(CMDTreeModel::TrackNoRole).toInt() + 1).arg(titles[i]);
+    }
+    const int maxLines = 25;
+    if (preview.size() > maxLines)
+    {
+        preview = preview.mid(0, maxLines);
+        preview << "...";
+    }
+    QString msg = tr("Write these titles to the MD? The present titles are replaced.") + "\n\n" + preview.join("\n");
+    if (titles.size() > n)
+    {
+        msg += "\n\n" + tr("%1 more title(s) in the list: no track left for them.").arg(titles.size() - n);
+    }
+
+    QMessageBox box(QMessageBox::Question, tr("Paste Title List"), msg, QMessageBox::Yes | QMessageBox::No, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setDefaultButton(QMessageBox::Yes);
+    if (box.exec() != QMessageBox::Yes)
+    {
+        return;
+    }
+
+    for (int i = 0; i < n; i++)
+    {
+        if (tracks[first + i].isValid())
+        {
+            model()->setData(tracks[first + i], titles[i], Qt::EditRole);
+        }
+    }
+    viewport()->update();
 }
 
 void CMDTreeView::mousePressEvent(QMouseEvent *event)
@@ -161,6 +341,8 @@ void CMDTreeView::contextMenuEvent(QContextMenuEvent *event)
         menu.addAction(mpaEraseDisc);
         menu.addSeparator();
         menu.addAction(mpaExportTilteList);
+        mpaPasteTitles->setEnabled(!parseTitleList(QApplication::clipboard()->text()).isEmpty());
+        menu.addAction(mpaPasteTitles);
         menu.exec(event->globalPos());
     }
 }
@@ -191,6 +373,10 @@ void CMDTreeView::createActions()
     mpaEraseDisc->setShortcut({"Alt+Ctrl+E"});
     mpaEraseDisc->setStatusTip(tr("Export Title List"));
     connect(mpaExportTilteList, &QAction::triggered, this, &CMDTreeView::slotExportTitles);
+
+    mpaPasteTitles = new QAction(tr("&Paste Title List") + "\t" + QKeySequence(QKeySequence::Paste).toString(QKeySequence::NativeText), this);
+    mpaPasteTitles->setStatusTip(tr("Write the copied titles (one per line) from the current track on."));
+    connect(mpaPasteTitles, &QAction::triggered, this, &CMDTreeView::slotPasteTitles);
 }
 
 void CMDTreeView::slotDelTrack()

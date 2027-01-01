@@ -152,6 +152,13 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
         connect(mpNetMD, &CNetMD::devStatus, this, &MainWindow::showDevStatus);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::transferFinished);
         connect(mpNetMD, &CNetMD::finished, this, &MainWindow::netMdJobDone);
+        connect(mpNetMD, &CNetMD::titlesDone, this, [this](int errors) {
+            if (errors > 0)
+            {
+                logMessage(ePopUp::WARNING, tr("Titles"),
+                           tr("The recorder refused %1 title(s): re-load the MD to see what is on the disc.").arg(errors));
+            }
+        });
 
         mpNetMD->setTag(mTag);
 
@@ -2453,13 +2460,13 @@ void MainWindow::mdTitling(CMDTreeModel::ItemRole role, QString title, int no)
     switch(role)
     {
     case CMDTreeModel::ItemRole::DISC:
-        mpNetMD->start({CNetMD::NetMDCmd::RENAME_DISC, "", title});
+        mpNetMD->queueTitle({CNetMD::NetMDCmd::RENAME_DISC, "", title});
         break;
     case CMDTreeModel::ItemRole::TRACK:
-        mpNetMD->start({CNetMD::NetMDCmd::RENAME_TRACK, title, "", "", static_cast<int16_t>(no)});
+        mpNetMD->queueTitle({CNetMD::NetMDCmd::RENAME_TRACK, title, "", "", static_cast<int16_t>(no)});
         break;
     case CMDTreeModel::ItemRole::GROUP:
-        mpNetMD->start({CNetMD::NetMDCmd::RENAME_GROUP, "", "", title, -1, -1, static_cast<int16_t>(no)});
+        mpNetMD->queueTitle({CNetMD::NetMDCmd::RENAME_GROUP, "", "", title, -1, -1, static_cast<int16_t>(no)});
         break;
     default:
         break;

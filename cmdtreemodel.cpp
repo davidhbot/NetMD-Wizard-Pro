@@ -353,6 +353,12 @@ bool CMDTreeModel::setData(const QModelIndex &index, const QVariant &value, int 
     {
         name = value.toString();
 
+        // Enter / Tab walk through the titles: don't write unchanged ones to the recorder
+        if (name == item->data(0).toString())
+        {
+            return false;
+        }
+
         deUmlaut(name);
 
         switch(item->itemRole())

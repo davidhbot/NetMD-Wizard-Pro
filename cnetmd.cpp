@@ -89,10 +89,12 @@ CNetMD::CNetMD(QObject *parent)
 
     connect(&mTReadLog, &QTimer::timeout, this, &CNetMD::extractPercent);
     connect(this, &CNetMD::finished, this, &CNetMD::procEnded);
+    connect(this, &CNetMD::titlesDone, this, [this](int errors) { procEnded(false, errors ? -1 : 0); });
 }
 
 CNetMD::~CNetMD()
 {
+    waitForTitles();
     if (mpPollThread != nullptr)
     {
         mpPollThread->wait();
@@ -115,6 +117,7 @@ CNetMD::~CNetMD()
 
 void CNetMD::start(NetMDStartup startup)
 {
+    waitForTitles();
     mLog.clear();
     mCurrJob = startup;
     mTReadLog.start();
@@ -130,6 +133,7 @@ void CNetMD::start(NetMDStartup startup)
 //--------------------------------------------------------------------------
 void CNetMD::start(const TocData& tocData, bool resetDev, bool mono)
 {
+    waitForTitles();
     mLog.clear();
     mTocData = tocData;
     mCurrJob.mCmd = NetMDCmd::TOC_MANIP;
@@ -144,11 +148,96 @@ void CNetMD::start(const TocData& tocData, bool resetDev, bool mono)
 //--------------------------------------------------------------------------
 void CNetMD::start(const TitleImport& data)
 {
+    waitForTitles();
     mLog.clear();
     mImport = data;
     mCurrJob.mCmd = NetMDCmd::IMPORT_TITLES;
     mTReadLog.start();
     QThread::start();
+}
+
+//--------------------------------------------------------------------------
+//! @brief      queue an edited title, start the title job if needed
+//!
+//! @param[in]  title  the rename job
+//--------------------------------------------------------------------------
+void CNetMD::queueTitle(const NetMDStartup& title)
+{
+    {
+        QMutexLocker lock(&mTitleMtx);
+        mTitleQueue.append(title);
+        if (mTitlesRunning)
+        {
+            return;     // the running job takes it
+        }
+        mTitlesRunning = true;
+    }
+
+    // another short job (e.g. a group was added) or the end of the last title job
+    wait();
+    mLog.clear();
+    mCurrJob = NetMDStartup(NetMDCmd::WRITE_TITLES);
+    mTReadLog.start();
+    QThread::start();
+}
+
+void CNetMD::waitForTitles()
+{
+    if (mCurrJob.mCmd == NetMDCmd::WRITE_TITLES)
+    {
+        wait();
+    }
+}
+
+int CNetMD::writeTitles()
+{
+    int errors = 0;
+    for (;;)
+    {
+        NetMDStartup t(NetMDCmd::UNKNWON);
+        {
+            QMutexLocker lock(&mTitleMtx);
+            if (mTitleQueue.isEmpty())
+            {
+                mTitlesRunning = false;
+                return errors;
+            }
+            t = mTitleQueue.takeFirst();
+        }
+
+        int ret = -1;
+        try
+        {
+            switch (t.mCmd)
+            {
+            case NetMDCmd::RENAME_DISC:
+                ret = renameDisc(t.msTitle);
+                break;
+            case NetMDCmd::RENAME_TRACK:
+                ret = renameTrack(t.msTrack, t.miFirst - 1);
+                break;
+            case NetMDCmd::RENAME_GROUP:
+                ret = renameGroup(t.msGroup, t.miGroup);
+                break;
+            default:
+                break;
+            }
+        }
+        catch (const std::exception& e)
+        {
+            qCritical() << "writing a title aborted, exception:" << e.what();
+        }
+        catch (...)
+        {
+            qCritical() << "writing a title aborted, unknown exception";
+        }
+
+        if (ret < 0)
+        {
+            qCritical() << "title not written, error:" << ret;
+            errors++;
+        }
+    }
 }
 
 //--------------------------------------------------------------------------
@@ -766,6 +855,13 @@ void CNetMD::run()
 void CNetMD::runJob()
 {
     int ret = 0;
+
+    if (mCurrJob.mCmd == NetMDCmd::WRITE_TITLES)
+    {
+        // own signal: a title isn't a track transfer
+        emit titlesDone(writeTitles());
+        return;
+    }
 
     switch(mCurrJob.mCmd)
     {

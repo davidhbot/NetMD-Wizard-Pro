@@ -101,6 +101,7 @@ public:
         DEL_TRACK,             ///< delete track
         TOC_MANIP,             ///< TOC manipulation
         IMPORT_TITLES,         ///< import disc / group / track titles (CSV import)
+        WRITE_TITLES,          ///< write the titles queued by queueTitle()
         STOP,                  ///< stop -> device writes TOC to disc
         EJECT,                 ///< eject -> device writes TOC, then ejects (decks)
         UNKNWON                ///< something different
@@ -173,6 +174,15 @@ public:
     //! @param[in]  data  titles to write
     //--------------------------------------------------------------------------
     void start(const TitleImport& data);
+
+    //--------------------------------------------------------------------------
+    //! @brief      write one edited title (RENAME_xxx) in the background;
+    //!             titles edited meanwhile are queued, none gets lost.
+    //!             Ends with titlesDone() instead of finished().
+    //!
+    //! @param[in]  title  the rename job
+    //--------------------------------------------------------------------------
+    void queueTitle(const NetMDStartup& title);
 
     //--------------------------------------------------------------------------
     //! @brief      thread function
@@ -278,6 +288,13 @@ signals:
     //! @param[in]  <unnamed>  return value of last action
     //--------------------------------------------------------------------------
     void finished(bool, int);
+
+    //--------------------------------------------------------------------------
+    //! @brief      all queued titles were written
+    //!
+    //! @param[in]  errors  number of titles the recorder refused
+    //--------------------------------------------------------------------------
+    void titlesDone(int errors);
     
     //--------------------------------------------------------------------------
     //! @brief      signal thread progress in percent
@@ -287,6 +304,12 @@ signals:
     void progress(int);
 
 protected:
+
+    /// a new job must not overwrite the running title job: let it end first
+    void waitForTitles();
+
+    /// write all queued titles (thread); returns the number of errors
+    int writeTitles();
 
     //--------------------------------------------------------------------------
     //! @brief init the NetMD device
@@ -443,4 +466,9 @@ protected:
 
     /// title import data
     TitleImport mImport;
+
+    /// edited titles waiting for the recorder
+    QVector<NetMDStartup> mTitleQueue;
+    QMutex mTitleMtx;             ///< protects mTitleQueue and mTitlesRunning
+    bool   mTitlesRunning = false; ///< the title job still takes titles from the queue
 };
