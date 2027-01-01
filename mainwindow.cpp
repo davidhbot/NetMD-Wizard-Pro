@@ -21,6 +21,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
+#include <QSplitter>
 #include <QTimer>
 #include "donesound.h"
 #include <QStandardItemModel>
@@ -233,7 +234,32 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
                 l->setParent(nullptr);
                 bl->addLayout(l);
             }
-            main->addWidget(bar);
+
+            // the log takes the height the band gets
+            ui->listMessages->setMaximumHeight(QWIDGETSIZE_MAX);
+            ui->listMessages->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+            bl->setStretch(0, 1);
+
+            // draggable bar between the lists and the band: height of the log
+            auto* split = new QSplitter(Qt::Vertical, ui->centralwidget);
+            split->setObjectName("splitterLog");
+            split->setChildrenCollapsible(false);
+            const int pos = main->indexOf(ui->splitter);
+            main->removeWidget(ui->splitter);
+            split->addWidget(ui->splitter);
+            split->addWidget(bar);
+            split->setStretchFactor(0, 1);  // a bigger window makes the lists bigger
+            split->setStretchFactor(1, 0);
+            main->insertWidget(pos, split, 1);
+
+            QSettings set;
+            if (!split->restoreState(set.value("log_splitter").toByteArray()))
+            {
+                split->setSizes({10000, bar->minimumSizeHint().height()});
+            }
+            connect(split, &QSplitter::splitterMoved, this, [split]() {
+                QSettings().setValue("log_splitter", split->saveState());
+            });
         }
     }
     mpStatusTimer = new QTimer(this);
