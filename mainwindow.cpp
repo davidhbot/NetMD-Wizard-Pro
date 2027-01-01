@@ -1534,7 +1534,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     if (!QFile::exists(script))
     {
         logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Helper not found:<br>%1").arg(script));
-        c2n::playErrorSound();
+        c2n::playErrorSound(mpSettings->errorSound());
         return;
     }
 
@@ -1643,7 +1643,7 @@ void MainWindow::on_pushDownloadMD_clicked()
     if (!jf.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
         logMessage(ePopUp::WARNING, tr("Download tracks"), tr("Can't write %1").arg(mDlJobFile));
-        c2n::playErrorSound();
+        c2n::playErrorSound(mpSettings->errorSound());
         return;
     }
     jf.write(QByteArray::fromStdString(job.dump(2)));
@@ -1740,11 +1740,11 @@ void MainWindow::downloadFinished(int exitCode, QProcess::ExitStatus)
     delayedPopUp(ok ? ePopUp::INFORMATION : ePopUp::WARNING, tr("Download tracks"), text);
     if (ok)
     {
-        c2n::playDoneSound();
+        c2n::playDoneSound(mpSettings->doneSound());
     }
     else
     {
-        c2n::playErrorSound();
+        c2n::playErrorSound(mpSettings->errorSound());
     }
 
     // reconnect the recorder and reload the disc
@@ -2947,7 +2947,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                                 "its USB cable, re-load the MD, then start the transfer again. If it fails again, check "
                                 "the recorder's battery and try another MD."));
             }
-            c2n::playErrorSound();
+            c2n::playErrorSound(mpSettings->errorSound());
             return;
         }
 
@@ -3082,7 +3082,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 info += QString("<br><b>%1</b> %2").arg(tr("TOC edit done!")).arg("Please re-insert the minidisc in your device as soon as possible!");
             }
             delayedPopUp(ePopUp::INFORMATION, tr("Success"), info);
-            c2n::playDoneSound();
+            c2n::playDoneSound(mpSettings->doneSound());
 
             // sources of the new tracks (project export)
             for (int i = 0; i < mPendingSrc.size(); i++)
@@ -3488,7 +3488,7 @@ bool MainWindow::eraseReloadMissing()
         logMessage(ePopUp::WARNING, tr("Transfer"),
                    tr("Nothing was sent: the MD was just erased. Press STOP on the recorder (or take the MD out and put it "
                       "back), wait for the message that it is ready, then start again."));
-        c2n::playErrorSound();
+        c2n::playErrorSound(mpSettings->errorSound());
     }
     return mEraseReload;
 }
@@ -3588,7 +3588,7 @@ void MainWindow::on_pushTransfer_clicked()
         mWorkQueue.clear();
         enableDialogItems(true);
         delayedPopUp(ePopUp::WARNING, tr("Error"), tr("No space left on MD to transfer your selected titles. You need %1 more.").arg(t), 100);
-        c2n::playErrorSound();
+        c2n::playErrorSound(mpSettings->errorSound());
     }
     else if (!mWorkQueue.isEmpty())
     {

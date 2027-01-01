@@ -4,6 +4,7 @@
 #include "donesound.h"
 #include <QApplication>
 #include <QByteArray>
+#include <QDebug>
 #include <QFile>
 
 #ifdef Q_OS_WIN
@@ -13,24 +14,45 @@
 
 namespace
 {
-    /// wav must stay alive: PlaySound(SND_MEMORY | SND_ASYNC) reads from it
-    void playWav(QByteArray& wav, const char* resource)
+    /// read a WAV file, empty if it can't be read or isn't one
+    QByteArray readWav(const QString& name)
     {
-        if (wav.isEmpty())
+        QFile f(name);
+        if (!name.isEmpty() && f.open(QIODevice::ReadOnly))
         {
-            QFile f(resource);
-            if (f.open(QIODevice::ReadOnly))
+            const QByteArray wav = f.readAll();
+            if (wav.startsWith("RIFF") && (wav.mid(8, 4) == "WAVE"))
             {
-                wav = f.readAll();
+                return wav;
             }
         }
+        return QByteArray();
+    }
 
+    void playWav(const QString& custom, const char* builtIn)
+    {
 #ifdef Q_OS_WIN
-        if (!wav.isEmpty()
-            && PlaySoundA(wav.constData(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT))
+        // PlaySound(SND_MEMORY | SND_ASYNC) reads from the buffer while it
+        // plays: stop the running sound before the buffer changes
+        static QByteArray wav;
+        PlaySoundA(nullptr, nullptr, 0);
+
+        for (const QString& name : {custom, QString(builtIn)})
         {
-            return;
+            wav = readWav(name);
+            if (!wav.isEmpty()
+                && PlaySoundA(wav.constData(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT))
+            {
+                return;
+            }
+            if (!name.isEmpty())
+            {
+                qWarning() << "Can't play sound" << name;
+            }
         }
+#else
+        Q_UNUSED(custom)
+        Q_UNUSED(builtIn)
 #endif
         QApplication::beep();
     }
@@ -38,16 +60,13 @@ namespace
 
 namespace c2n
 {
-    void playDoneSound()
+    void playDoneSound(const QString& custom)
     {
-        static QByteArray wav;
-        playWav(wav, ":/sound/done");
+        playWav(custom, ":/sound/done");
     }
 
-    void playErrorSound()
+    void playErrorSound(const QString& custom)
     {
-        static QByteArray wav;
-        // a local build may bring its own sound (res/private, not in the repo)
-        playWav(wav, QFile::exists(":/private/error") ? ":/private/error" : ":/sound/error");
+        playWav(custom, ":/sound/error");
     }
 }

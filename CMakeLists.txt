@@ -135,11 +135,6 @@ add_executable(netmd_wizard
 
 add_dependencies(netmd_wizard git_version_h)
 
-# optional local error sound (not in the repo), else res/error_quack.wav is used
-if (EXISTS ${CMAKE_SOURCE_DIR}/res/private/private.qrc)
-    target_sources(netmd_wizard PRIVATE res/private/private.qrc)
-endif()
-
 set(MYCFLAGS
     -W -Wall
 	${CDIO_CFLAGS_OTHER}

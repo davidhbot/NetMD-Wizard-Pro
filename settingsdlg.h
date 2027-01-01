@@ -19,6 +19,8 @@
 #include <QDialog>
 #include <QMovie>
 
+class QLineEdit;
+
 namespace Ui {
 class SettingsDlg;
 }
@@ -168,11 +170,25 @@ public:
     bool noArtistInTitle() const;
     QString titleSuffix() const;
 
+    //--------------------------------------------------------------------------
+    //! @brief      own sounds: path to a WAV file, empty for the built-in sound
+    //--------------------------------------------------------------------------
+    QString doneSound() const;
+    QString errorSound() const;
+
 private slots:
     //--------------------------------------------------------------------------
     //! @brief      get path to at3tool
     //--------------------------------------------------------------------------
     void on_pushAtTool_clicked();
+
+    //--------------------------------------------------------------------------
+    //! @brief      choose / play the success and error sound
+    //--------------------------------------------------------------------------
+    void on_pushDoneSound_clicked();
+    void on_pushErrorSound_clicked();
+    void on_playDoneSound_clicked();
+    void on_playErrorSound_clicked();
     
     //--------------------------------------------------------------------------
     //! @brief      Called when combo box current index changed.
@@ -210,6 +226,9 @@ signals:
     void loadingComplete();
 
 private:
+    /// let the user choose a WAV file for the given line
+    void chooseSound(QLineEdit* line);
+
     /// pointer to UI
     Ui::SettingsDlg *ui;
 

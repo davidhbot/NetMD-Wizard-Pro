@@ -25,7 +25,9 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QFileDialog>
+#include <QLineEdit>
 #include "defines.h"
+#include "donesound.h"
 
 
 namespace
@@ -52,6 +54,15 @@ SettingsDlg::SettingsDlg(QWidget *parent) :
     ui(new Ui::SettingsDlg), mpWaitAni(nullptr)
 {
     ui->setupUi(this);
+#ifndef Q_OS_WIN
+    // only Windows plays WAV files, elsewhere it is the system beep
+    for (QWidget* w : std::initializer_list<QWidget*>{
+             ui->labelDoneSound,  ui->lineDoneSound,  ui->pushDoneSound,  ui->playDoneSound,
+             ui->labelErrorSound, ui->lineErrorSound, ui->pushErrorSound, ui->playErrorSound})
+    {
+        w->hide();
+    }
+#endif
     mpWaitAni = new QMovie(":/light/wait", QByteArray(), this);
     QTimer::singleShot(10, this, &SettingsDlg::loadSettings);
 }
@@ -71,6 +82,8 @@ SettingsDlg::~SettingsDlg()
     set.setValue("read_speed", ui->comboReadSpeed->currentIndex());
     set.setValue("no_artist_title", ui->checkNoArtist->isChecked());
     set.setValue("title_suffix", ui->lineTitleSuffix->text());
+    set.setValue("sound_done", doneSound());
+    set.setValue("sound_error", errorSound());
     delete ui;
 }
 
@@ -220,6 +233,45 @@ QString SettingsDlg::titleSuffix() const
     return ui->lineTitleSuffix->text().trimmed();
 }
 
+QString SettingsDlg::doneSound() const
+{
+    return ui->lineDoneSound->text().trimmed();
+}
+
+QString SettingsDlg::errorSound() const
+{
+    return ui->lineErrorSound->text().trimmed();
+}
+
+void SettingsDlg::chooseSound(QLineEdit* line)
+{
+    QString fileName = QFileDialog::getOpenFileName(this, tr("Choose a sound"), line->text(), tr("WAV sound (*.wav)"));
+    if (!fileName.isEmpty())
+    {
+        line->setText(QDir::toNativeSeparators(fileName));
+    }
+}
+
+void SettingsDlg::on_pushDoneSound_clicked()
+{
+    chooseSound(ui->lineDoneSound);
+}
+
+void SettingsDlg::on_pushErrorSound_clicked()
+{
+    chooseSound(ui->lineErrorSound);
+}
+
+void SettingsDlg::on_playDoneSound_clicked()
+{
+    c2n::playDoneSound(doneSound());
+}
+
+void SettingsDlg::on_playErrorSound_clicked()
+{
+    c2n::playErrorSound(errorSound());
+}
+
 void SettingsDlg::on_comboBox_currentIndexChanged(int index)
 {
     if (mpWaitAni)
@@ -334,6 +386,8 @@ void SettingsDlg::loadSettings()
     }
 
     ui->lineTitleSuffix->setText(set.value("title_suffix").toString());
+    ui->lineDoneSound->setText(set.value("sound_done").toString());
+    ui->lineErrorSound->setText(set.value("sound_error").toString());
 
     emit loadingComplete();
 }
