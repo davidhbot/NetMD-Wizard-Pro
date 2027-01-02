@@ -123,6 +123,7 @@ add_executable(netmd_wizard
     statuswidget.cpp
     donesound.cpp
     apptabs.cpp
+    trayicon.cpp
     ctocmanip.cpp
     cueparser.cpp
     ctranslit.cpp

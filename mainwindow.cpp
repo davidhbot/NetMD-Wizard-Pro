@@ -2919,6 +2919,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
 
             // the transfer is over: the button shows "Transfer" again
             mWorkQueue.clear();
+            mRecResult = RecState::FAILED;
             mpRipper->removeTemp();
             enableDialogItems(true);
             if (!unreadable.isNull())
@@ -3074,6 +3075,7 @@ void MainWindow::transferFinished(bool checkBusy, int ret)
                 }
             }
             mWorkQueue.clear();
+            mRecResult = RecState::DONE;
             mpRipper->removeTemp();
             enableDialogItems(true);
             QString info = tr("All (selected) tracks were transferred to MiniDisc!");
@@ -3217,6 +3219,62 @@ void MainWindow::setMDTitle(const QString &title)
     recreateTreeView(QString::fromStdString(mdJson.dump()));
 }
 
+//--------------------------------------------------------------------------
+//! @brief      wait animation: whirling leaves with the Aero theme, GIF otherwise
+//--------------------------------------------------------------------------
+void MainWindow::startWaitAni()
+{
+    stopWaitAni();
+
+    if (mpSettings->theme() != SettingsDlg::Theme::AERO)
+    {
+        mpWaitAni->setFileName(mpSettings->darkTheme() ? ":/dark/wait" : ":/light/wait");
+        ui->labAnimation->setMovie(mpWaitAni);
+        mpWaitAni->start();
+        return;
+    }
+
+    if (mLeaves.isEmpty())
+    {
+        // square frames side by side
+        const QPixmap strip(":/aero/leaves");
+        const int     sz  = strip.height();
+        const qreal   dpr = devicePixelRatioF();
+        const int     out = qRound(ui->labAnimation->maximumHeight() * dpr);
+        for (int x = 0; (sz > 0) && ((x + sz) <= strip.width()); x += sz)
+        {
+            QPixmap f = strip.copy(x, 0, sz, sz).scaled(out, out, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            f.setDevicePixelRatio(dpr);
+            mLeaves.append(f);
+        }
+    }
+    if (mLeaves.isEmpty())
+    {
+        return;
+    }
+    if (mpLeafTimer == nullptr)
+    {
+        mpLeafTimer = new QTimer(this);
+        mpLeafTimer->setInterval(40);
+        connect(mpLeafTimer, &QTimer::timeout, this, [this]() {
+            mLeafFrame = (mLeafFrame + 1) % mLeaves.size();
+            ui->labAnimation->setPixmap(mLeaves.at(mLeafFrame));
+        });
+    }
+    ui->labAnimation->setPixmap(mLeaves.at(mLeafFrame));
+    mpLeafTimer->start();
+}
+
+void MainWindow::stopWaitAni()
+{
+    mpWaitAni->stop();
+    if (mpLeafTimer != nullptr)
+    {
+        mpLeafTimer->stop();
+    }
+    ui->labAnimation->clear();
+}
+
 void MainWindow::enableDialogItems(bool ena)
 {
     if (mpPlayTimer != nullptr)
@@ -3250,16 +3308,11 @@ void MainWindow::enableDialogItems(bool ena)
         ui->labelExtEnc->setText(tr("External-Encoder: "));
         ui->labMDTransfer->setText(tr("MD-Transfer: "));
 
-        ui->labAnimation->clear();
-        mpWaitAni->stop();
-        mpWaitAni->setFileName(mpSettings->darkTheme() ? ":/dark/wait" : ":/light/wait");
-        ui->labAnimation->setMovie(mpWaitAni);
-        mpWaitAni->start();
+        startWaitAni();
     }
     else
     {
-        mpWaitAni->stop();
-        ui->labAnimation->clear();
+        stopWaitAni();
     }
 
     // count busy tabs: settings are locked while any tab works
@@ -3489,6 +3542,7 @@ bool MainWindow::eraseReloadMissing()
                    tr("Nothing was sent: the MD was just erased. Press STOP on the recorder (or take the MD out and put it "
                       "back), wait for the message that it is ready, then start again."));
         c2n::playErrorSound(mpSettings->errorSound());
+        mRecResult = RecState::FAILED;
     }
     return mEraseReload;
 }
@@ -3500,6 +3554,7 @@ void MainWindow::eraseReloadDone()
     {
         mEraseReload = false;
         logMessage(ePopUp::INFORMATION, tr("Erase disc"), tr("The recorder is ready for a transfer again."));
+        mRecResult = RecState::NONE;    // takes the "!" of a refused start away
     }
 }
 
@@ -3586,6 +3641,7 @@ void MainWindow::on_pushTransfer_clicked()
         time_t need = selectionTime - mpMDmodel->discConf()->mFreeTime;
         QString t = QString("%1:%2:%3").arg(need / 3600).arg((need % 3600) / 60, 2, 10, QChar('0')).arg(need % 60, 2, 10, QChar('0'));
         mWorkQueue.clear();
+        mRecResult = RecState::FAILED;
         enableDialogItems(true);
         delayedPopUp(ePopUp::WARNING, tr("Error"), tr("No space left on MD to transfer your selected titles. You need %1 more.").arg(t), 100);
         c2n::playErrorSound(mpSettings->errorSound());
@@ -3605,6 +3661,7 @@ void MainWindow::on_pushTransfer_clicked()
             }
         }
         mStopRequested = false;
+        mRecResult     = RecState::NONE;    // a stop by the user isn't an error
         mpNetMD->cancelTransfer(false);
         ripFinished();
         updateTransferButton();
@@ -3808,10 +3865,71 @@ bool MainWindow::isBusy() const
     return mBusy || mpNetMD->busy() || (mpDlProc != nullptr);
 }
 
-QString MainWindow::statusText() const
+QString MainWindow::recorderName() const
 {
     const auto* conf = (mpMDmodel != nullptr) ? mpMDmodel->discConf() : nullptr;
-    QString dev = ((conf == nullptr) || conf->mDevice.isEmpty()) ? tr("No recorder") : conf->mDevice;
+    return ((conf == nullptr) || conf->mDevice.isEmpty()) ? tr("No recorder") : conf->mDevice;
+}
+
+MainWindow::RecState MainWindow::recState() const
+{
+    return mWorkQueue.isEmpty() ? mRecResult : RecState::RECORDING;
+}
+
+//--------------------------------------------------------------------------
+//! @brief      overall progress of the recording. Each track counts by its
+//!             length; reading / encoding it is the first fifth, sending it
+//!             to the recorder (which takes most of the time) the rest.
+//!
+//! @return     0 ... 99: it is 100 % only when everything is done
+//--------------------------------------------------------------------------
+int MainWindow::recPercent() const
+{
+    if (mWorkQueue.isEmpty())
+    {
+        return 0;
+    }
+
+    const double prep = 0.2;
+    const bool   enc  = mTransferMode.xencCmd(useOtf()) != CXEnc::XEncCmd::NONE;
+    const double rip  = enc ? (prep / 2) : prep;
+
+    auto part = [&](WorkStep step) -> double {
+        switch (step)
+        {
+        case WorkStep::RIP:      return rip * ui->progressRip->value() / 100.0;
+        case WorkStep::RIPPED:   return rip;
+        case WorkStep::ENCODE:   return rip + (prep - rip) * ui->progressExtEnc->value() / 100.0;
+        case WorkStep::ENCODED:  return prep;
+        case WorkStep::TRANSFER: return prep + (1.0 - prep) * ui->progressMDTransfer->value() / 100.0;
+        case WorkStep::DONE:     return 1.0;
+        default:                 return 0.0;
+        }
+    };
+
+    double all = 0.0, done = 0.0;
+    if (mTransferMode.isDao()
+        && (mTransferMode.tocManip() || (mWorkQueue.at(0).mStep < WorkStep::ENCODED)))
+    {
+        // the whole disc is one file, only the first entry of the list is used
+        all  = 1.0;
+        done = part(mWorkQueue.at(0).mStep);
+    }
+    else
+    {
+        for (const auto& j : mWorkQueue)
+        {
+            const double len = qMax(1.0, j.mLength);
+            all  += len;
+            done += len * part(j.mStep);
+        }
+    }
+    return qBound(0, static_cast<int>(done * 100.0 / all), 99);
+}
+
+QString MainWindow::statusText() const
+{
+    const QString dev = recorderName();
 
     if (mpDlProc != nullptr)
     {

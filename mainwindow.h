@@ -81,6 +81,22 @@ public:
     /// a job (transfer, download, TOC edit ...) is running
     bool isBusy() const;
 
+    /// recording PC -> MD, as shown in the notification area
+    enum class RecState
+    {
+        NONE,       ///< nothing recorded yet, or stopped by the user
+        RECORDING,
+        DONE,
+        FAILED
+    };
+    RecState recState() const;
+    /// overall progress of the running recording: all tracks, all steps (0 ... 99)
+    int recPercent() const;
+    /// forget how the last recording ended
+    void clearRecResult() { mRecResult = RecState::NONE; }
+    /// name of the recorder of this tab
+    QString recorderName() const;
+
     /// workspace name
     const QString& tag() const { return mTag; }
 
@@ -582,6 +598,17 @@ private:
 
     /// own wait animation (the settings one is shared)
     QMovie* mpWaitAni = nullptr;
+
+    /// how the last recording ended
+    RecState mRecResult = RecState::NONE;
+
+    /// whirling leaves: wait animation of the Aero theme
+    QVector<QPixmap> mLeaves;
+    QTimer*          mpLeafTimer = nullptr;
+    int              mLeafFrame  = 0;
+    void startWaitAni();
+    void stopWaitAni();
+
     QObject* mpBtnShadow = nullptr;   ///< text shadow painter for push buttons (Aero)
 
     bool useOtf() const;
