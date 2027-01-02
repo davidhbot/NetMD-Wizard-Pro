@@ -3530,21 +3530,36 @@ void MainWindow::eraseDisc()
 }
 
 //--------------------------------------------------------------------------
-//! @brief      erased MD not taken out and put back yet? Tells the user.
+//! @brief      erased MD without a TOC write seen by the app? Asks the user.
+//!             The app can't see a STOP pressed while it is disconnected, so
+//!             the user has the last word.
 //!
 //! @return     true -> don't start a transfer
 //--------------------------------------------------------------------------
 bool MainWindow::eraseReloadMissing()
 {
-    if (mEraseReload)
+    if (!mEraseReload)
     {
-        logMessage(ePopUp::WARNING, tr("Transfer"),
-                   tr("Nothing was sent: the MD was just erased. Press STOP on the recorder (or take the MD out and put it "
-                      "back), wait for the message that it is ready, then start again."));
-        c2n::playErrorSound(mpSettings->errorSound());
-        mRecResult = RecState::FAILED;
+        return false;
     }
-    return mEraseReload;
+
+    QMessageBox box(QMessageBox::Question, tr("Transfer"),
+                    tr("The MD was just erased. Did you press STOP on the recorder (or take the MD out and put it back)?"),
+                    QMessageBox::NoButton, this);
+    box.setInformativeText(tr("Without that, this recorder can hang at the start of the transfer."));
+    QPushButton* pStart = box.addButton(tr("Yes, start"), QMessageBox::AcceptRole);
+    box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(pStart);
+    box.exec();
+
+    if (box.clickedButton() != pStart)
+    {
+        return true;
+    }
+    eraseReloadDone();
+
+    // the MD may have been put back while the question was open: it is loading now
+    return isBusy();
 }
 
 //! the TOC was written (STOP pressed), the MD was put back, or the recorder was re-plugged
