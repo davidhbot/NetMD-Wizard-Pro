@@ -39,19 +39,6 @@ AppTabs::AppTabs(QWidget* parent)
     connect(&mTitleTimer, &QTimer::timeout, this, &AppTabs::refreshTray);
     mTitleTimer.start();
 
-    // notification area: overall progress of the recording; a click shows the window
-    mpTray = new TrayIcon(this);
-    connect(mpTray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
-        if ((r == QSystemTrayIcon::Trigger) || (r == QSystemTrayIcon::DoubleClick))
-        {
-            setWindowState(windowState() & ~Qt::WindowMinimized);
-            show();
-            raise();
-            activateWindow();
-        }
-    });
-    mpTray->show();
-
     QSettings set;
     if (set.contains("mainwindow"))
     {
@@ -80,6 +67,20 @@ MainWindow* AppTabs::addWorkspace()
     const int idx = mpTabs->addTab(w, tag);
     mpTabs->setTabToolTip(idx, tag);
     mpTabs->tabBar()->setVisible(true);
+
+    // notification area: progress of this tab's recording; a click shows the tab
+    auto* tray = new TrayIcon(this);
+    mTrays.insert(w, tray);
+    connect(tray, &QSystemTrayIcon::activated, w, [this, w](QSystemTrayIcon::ActivationReason r) {
+        if ((r == QSystemTrayIcon::Trigger) || (r == QSystemTrayIcon::DoubleClick))
+        {
+            mpTabs->setCurrentWidget(w);
+            setWindowState(windowState() & ~Qt::WindowMinimized);
+            show();
+            raise();
+            activateWindow();
+        }
+    });
     return w;
 }
 
@@ -108,6 +109,7 @@ void AppTabs::closeWorkspace(int index)
 
     w->close();          // releases the recorder
     mpTabs->removeTab(index);
+    delete mTrays.take(w);
     w->deleteLater();
 }
 
@@ -138,64 +140,50 @@ void AppTabs::refreshTitles()
 }
 
 //--------------------------------------------------------------------------
-//! @brief      one icon for all tabs: tabs recording at the same time are
-//!             averaged, one which is done counts 100 % until all are done
+//! @brief      one icon per tab. The first tab always has its icon, the
+//!             others only once they record (no row of idle icons)
 //--------------------------------------------------------------------------
 void AppTabs::refreshTray()
 {
-    using Rec = MainWindow::RecState;
-
-    bool recording = false;
     for (int i = 0; i < mpTabs->count(); i++)
     {
-        MainWindow* w = workspace(i);
-        recording = recording || (w && (w->recState() == Rec::RECORDING));
-    }
-
-    int count = 0, sum = 0;
-    bool failed = false;
-    QStringList tip;
-    for (int i = 0; i < mpTabs->count(); i++)
-    {
-        MainWindow* w = workspace(i);
-        if (w == nullptr)
+        MainWindow* w    = workspace(i);
+        TrayIcon*   tray = mTrays.value(w);
+        if (tray == nullptr)
         {
             continue;
         }
-        if (recording && !mRecording)
-        {
-            // a new recording starts: forget how the earlier ones ended
-            w->clearRecResult();
-        }
+
+        TrayIcon::State state   = TrayIcon::State::IDLE;
+        int             percent = 0;
+        QString         tip     = QString("%1 PRO").arg(c2n::PROGRAM_NAME);
+        const QString   name    = QString("%1 - %2").arg(w->tag()).arg(w->recorderName());
         switch (w->recState())
         {
-        case Rec::RECORDING:
-            count++;
-            sum += w->recPercent();
-            tip << tr("%1: recording, %2 %").arg(w->recorderName()).arg(w->recPercent());
+        case MainWindow::RecState::RECORDING:
+            state   = TrayIcon::State::RECORDING;
+            percent = w->recPercent();
+            tip     = tr("%1: recording, %2 %").arg(name).arg(percent);
             break;
-        case Rec::DONE:
-            count++;
-            sum += 100;
-            tip << tr("%1: recording done").arg(w->recorderName());
+        case MainWindow::RecState::DONE:
+            state = TrayIcon::State::DONE;
+            tip   = tr("%1: recording done").arg(name);
             break;
-        case Rec::FAILED:
-            failed = true;
-            tip << tr("%1: recording failed!").arg(w->recorderName());
+        case MainWindow::RecState::FAILED:
+            state = TrayIcon::State::FAILED;
+            tip   = tr("%1: recording failed!").arg(name);
             break;
         default:
             break;
         }
+        tray->setStatus(state, percent, tip);
+
+        const bool show = (i == 0) || (state != TrayIcon::State::IDLE);
+        if (tray->isVisible() != show)
+        {
+            tray->setVisible(show);
+        }
     }
-    mRecording = recording;
-
-    TrayIcon::State state = TrayIcon::State::IDLE;
-    if (recording)      state = TrayIcon::State::RECORDING;
-    else if (failed)    state = TrayIcon::State::FAILED;
-    else if (count > 0) state = TrayIcon::State::DONE;
-
-    tip.prepend(QString("%1 PRO").arg(c2n::PROGRAM_NAME));
-    mpTray->setStatus(state, recording ? (sum / count) : 0, tip.join('\n'));
 }
 
 void AppTabs::closeEvent(QCloseEvent* e)
@@ -230,6 +218,9 @@ void AppTabs::closeEvent(QCloseEvent* e)
         }
     }
     mTitleTimer.stop();
-    mpTray->hide();
+    for (TrayIcon* tray : mTrays)
+    {
+        tray->hide();
+    }
     QMainWindow::closeEvent(e);
 }

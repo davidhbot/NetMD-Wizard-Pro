@@ -92,8 +92,6 @@ public:
     RecState recState() const;
     /// overall progress of the running recording: all tracks, all steps (0 ... 99)
     int recPercent() const;
-    /// forget how the last recording ended
-    void clearRecResult() { mRecResult = RecState::NONE; }
     /// name of the recorder of this tab
     QString recorderName() const;
 

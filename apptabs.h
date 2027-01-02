@@ -6,6 +6,7 @@
 //------------------------------------------------------------------------------
 #include <QMainWindow>
 #include <QTabWidget>
+#include <QHash>
 #include <QTimer>
 #include "trayicon.h"
 
@@ -35,6 +36,5 @@ private:
     SettingsDlg* mpSettings = nullptr;
     QTimer       mTitleTimer;
     int          mNextNo    = 1;
-    TrayIcon*    mpTray     = nullptr;  ///< overall recording progress of all tabs
-    bool         mRecording = false;    ///< at least one tab was recording at the last look
+    QHash<MainWindow*, TrayIcon*> mTrays;   ///< recording progress, one icon per tab
 };
