@@ -139,7 +139,7 @@ void CCDTableView::dropEvent(QDropEvent *event)
     QFileInfo fi;
     for (const auto& u : event->mimeData()->urls())
     {
-        fi.setFile(QUrl::fromPercentEncoding(u.toString(QUrl::PreferLocalFile).toUtf8()));
+        fi.setFile(u.toLocalFile());   // already decoded: a '%' in the path is kept
         files << fi.absoluteFilePath();
     }
 
