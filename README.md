@@ -3,7 +3,7 @@
 Fork of [Jo2003/cd2netmd_gui](https://github.com/Jo2003/cd2netmd_gui) (NetMD Wizard) with these additions:
 
 - **Recorder selection**: choose which NetMD recorder to use when several are plugged in (identified by USB port), connect / **Disconnect** it. The choice is remembered.
-- **Export / import titles as CSV**, compatible with Web MiniDisc Pro's *Export titles to CSV* / *Import titles from CSV* (disc title, groups, track titles).
+- **Export / import titles as CSV**, compatible with Web MiniDisc Pro's *Export titles to CSV* / *Import titles from CSV* (disc title, groups, track titles). A CSV file (titles or project) can also be **dropped** anywhere in the window.
 - **Split DAO track**: split a DAO track already on the MD into the tracks listed on the left (TOC edit). The original TOC is saved to `Documents/NetMD Wizard TOC backups` first, and the device is always reset afterwards.
 - **Write TOC (Stop)**: send STOP to the recorder so it writes pending changes to the disc (like pressing STOP on the device).
 - Keeps the logs of the previous session (`cd2netmd_gui.prev.log`, `cd2netmd_transfer_log.prev.tmp` in the temp folder).

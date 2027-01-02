@@ -19,6 +19,7 @@
 #include <QStringList>
 #include <QFileInfo>
 #include "ccdtableview.h"
+#include "helpers.h"
 #include "shadowtextdelegate.h"
 
 //--------------------------------------------------------------------------
@@ -53,7 +54,12 @@ void CCDTableView::resizeEvent(QResizeEvent *e)
 //--------------------------------------------------------------------------
 void CCDTableView::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (event->mimeData()->hasUrls())
+    if (!droppedCsv(event->mimeData()).isEmpty())
+    {
+        // a project / title file is no audio file: the main window takes it
+        event->ignore();
+    }
+    else if (event->mimeData()->hasUrls())
     {
         event->acceptProposedAction();
     }

@@ -20,6 +20,8 @@
 #include <QByteArray>
 #include "defines.h"
 
+class QMimeData;
+
 ///
 /// \brief put number to file
 /// \param num number to put
@@ -78,6 +80,15 @@ uint64_t arrayToUint(const char start[], int sz);
 //! @return     file name
 //--------------------------------------------------------------------------
 QString tempFileName(const QString& templ);
+
+//--------------------------------------------------------------------------
+//! @brief      CSV file of a drag and drop
+//!
+//! @param[in]  data drag and drop data
+//!
+//! @return     path if exactly one file is dragged and it is a CSV, else empty
+//--------------------------------------------------------------------------
+QString droppedCsv(const QMimeData* data);
 
 //! unique tag for temp files of one workspace (tab): "<pid>-<n>"
 QString uniqueTempTag();

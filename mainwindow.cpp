@@ -50,6 +50,9 @@
 #include <QMap>
 #include <QSet>
 #include <QKeyEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QAbstractItemView>
 #include <QProcess>
 #include <QStandardPaths>
@@ -332,6 +335,10 @@ MainWindow::MainWindow(SettingsDlg* settings, const QString& tag, QWidget *paren
 
     fillMDDeviceList();
     ui->cbxMDDevice->installEventFilter(this);
+
+    // drop a CSV project / title file anywhere in the tab
+    setAcceptDrops(true);
+    ui->lineCDTitle->installEventFilter(this);
 }
 
 //--------------------------------------------------------------------------
@@ -597,7 +604,60 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
             fillMDDeviceList();
         }
     }
+    else if ((obj == ui->lineCDTitle) && (ev->type() == QEvent::DragEnter))
+    {
+        auto* de = static_cast<QDragEnterEvent*>(ev);
+        if (!droppedCsv(de->mimeData()).isEmpty())
+        {
+            // the line would insert the path as text: leave it to the main window
+            de->ignore();
+            return true;
+        }
+    }
     return QMainWindow::eventFilter(obj, ev);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* e)
+{
+    // not while a transfer runs: the drop is refused
+    if (!isBusy() && !droppedCsv(e->mimeData()).isEmpty())
+    {
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+    }
+    else
+    {
+        e->ignore();
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent* e)
+{
+    const QString csv = droppedCsv(e->mimeData());
+    if (csv.isEmpty())
+    {
+        e->ignore();
+        return;
+    }
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
+
+    // the import asks questions: let the drag and drop end first,
+    // otherwise the file manager is blocked until they are answered
+    QTimer::singleShot(0, this, [this, csv]() {
+        window()->activateWindow();
+        if (isBusy())
+        {
+            return;
+        }
+        if (!ui->pushImportCSV->isEnabled())
+        {
+            logMessage(ePopUp::INFORMATION, tr("Import"),
+                       tr("Load a MiniDisc first, then drop %1 again.").arg(QFileInfo(csv).fileName()));
+            return;
+        }
+        importCsvFile(csv);
+    });
 }
 
 MainWindow::~MainWindow()
@@ -1762,11 +1822,15 @@ void MainWindow::on_pushImportCSV_clicked()
     QString fName = QFileDialog::getOpenFileName(this, tr("Import project / titles"),
                                                  set.value("csv_dir", QDir::homePath()).toString(),
                                                  tr("CSV files (*.csv)"));
-    if (fName.isEmpty())
+    if (!fName.isEmpty())
     {
-        return;
+        importCsvFile(fName);
     }
-    set.setValue("csv_dir", QFileInfo(fName).absolutePath());
+}
+
+void MainWindow::importCsvFile(const QString& fName)
+{
+    QSettings().setValue("csv_dir", QFileInfo(fName).absolutePath());
 
     QFile f(fName);
     if (!f.open(QIODevice::ReadOnly))

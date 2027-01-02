@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <atomic>
 #include <QCoreApplication>
+#include <QMimeData>
+#include <QUrl>
 #include "defines.h"
 #include "mdtitle.h"
 #include "ctranslit.h"
@@ -296,4 +298,18 @@ QString uniqueTempTag()
 {
     static std::atomic_int counter{0};
     return QString("%1-%2").arg(QCoreApplication::applicationPid()).arg(++counter);
+}
+
+//--------------------------------------------------------------------------
+//! @brief      CSV file of a drag and drop
+//--------------------------------------------------------------------------
+QString droppedCsv(const QMimeData* data)
+{
+    const QList<QUrl> urls = (data != nullptr) ? data->urls() : QList<QUrl>();
+    if ((urls.size() != 1) || !urls[0].isLocalFile())
+    {
+        return QString();
+    }
+    const QFileInfo fi(urls[0].toLocalFile());
+    return (fi.isFile() && !fi.suffix().compare("csv", Qt::CaseInsensitive)) ? fi.absoluteFilePath() : QString();
 }

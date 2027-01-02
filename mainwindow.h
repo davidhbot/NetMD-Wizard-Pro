@@ -137,6 +137,12 @@ protected:
     void changeEvent(QEvent* e) override;
 
     //--------------------------------------------------------------------------
+    //! @brief      a CSV project / title file can be dropped anywhere in the tab
+    //--------------------------------------------------------------------------
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
+
+    //--------------------------------------------------------------------------
     //! @brief      Adds a md track.
     //!
     //! @param[in]  number  The number
@@ -536,6 +542,9 @@ private:
 
     //! source files of the MD tracks (1-based no -> path), md: 1-based no -> length in s
     QMap<int, QString> mdSourceFiles(const QMap<int, int>& mdSecs) const;
+
+    //! import a CSV file (project or titles), chosen or dropped
+    void importCsvFile(const QString& fName);
 
     //! import a project file: true if handled, false to import the titles only
     bool importProject(const QVector<QStringList>& records, const QString& csvFile);
